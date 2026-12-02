@@ -1,5 +1,5 @@
 // AuraScript \u2014 logique After Effects appel\u00e9e par le panneau HTML (CEP)
-// version: 3.6.5
+// version: 3.7.1
 (function () {
     var SCRIPT_NAME = "AuraScript";
     var SETTINGS_SECTION = "AuraScript";
@@ -1844,6 +1844,134 @@
             try { app.purge(PurgeTarget.SNAPSHOT_CACHES); } catch (e2) {}
             try { $.gc(); } catch (e3) {}
             return ok("RAM lib\u00e9r\u00e9e : cache d'images d'After Effects vid\u00e9 (l'historique Ctrl+Z est gard\u00e9).");
+        } catch (e) { return fail("Erreur : " + e.message); }
+    };
+
+    // =====================================================================
+    // VALO : banque de clips + time remap avec la courbe choisie + pose sur les marqueurs de synchro
+    // =====================================================================
+    var VALO_TAG = "AURAVALO";
+    API.valoPick = function () {
+        var filter = isWindows() ? "Vid\u00e9os:*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v,Tous les fichiers:*.*" : function (f) { return (f instanceof Folder) || /\.(mp4|mov|mkv|avi|webm|m4v)$/i.test(f.name); };
+        var files = File.openDialog("Choisis tes clips Valorant", filter, true);
+        if (!files) return ok("", []);
+        if (!(files instanceof Array)) files = [files];
+        var out = [];
+        for (var i = 0; i < files.length; i++) out.push({ path: files[i].fsName, name: decodeURI(files[i].name).replace(/\.[^.]+$/, "") });
+        return ok("", out);
+    };
+    // in / out du calque s\u00e9lectionn\u00e9 (en secondes dans le clip source)
+    API.valoReadLayer = function () {
+        try {
+            var comp = needComp(), L = comp.selectedLayers[0];
+            if (!L || !L.source || !L.source.file) return fail("S\u00e9lectionne d'abord le clip dans la timeline.");
+            var a = L.inPoint - L.startTime, b = L.outPoint - L.startTime;
+            if (L.timeRemapEnabled) { var tr = L.property("ADBE Time Remapping"); a = tr.valueAtTime(L.inPoint, false); b = tr.valueAtTime(L.outPoint - comp.frameDuration, false); }
+            return ok("In / out lus sur \u00ab " + L.name + " \u00bb.", { inT: Math.round(Math.min(a, b) * 1000) / 1000, outT: Math.round(Math.max(a, b) * 1000) / 1000, path: L.source.file.fsName });
+        } catch (e) { return fail("Erreur : " + e.message); }
+    };
+    function valoFootage(path) {
+        var f = new File(path); if (!f.exists) return null;
+        for (var i = 1; i <= app.project.numItems; i++) {
+            var it = app.project.item(i);
+            try { if (it instanceof FootageItem && it.file && it.file.fsName === f.fsName) return it; } catch (e) {}
+        }
+        var item = app.project.importFile(new ImportOptions(f));
+        try {
+            var fold = null;
+            for (var j = 1; j <= app.project.numItems; j++) { var x = app.project.item(j); if (x instanceof FolderItem && x.name === "AuraScript Valo") { fold = x; break; } }
+            if (!fold) fold = app.project.items.addFolder("AuraScript Valo");
+            item.parentFolder = fold;
+        } catch (e2) {}
+        return item;
+    }
+    // applique la courbe aux keyframes de time remap d'un calque
+    function valoCurveOnLayer(L, curve) {
+        if (!L.timeRemapEnabled) return 0;
+        var p = L.property("ADBE Time Remapping"), n = p.numKeys;
+        if (n < 2) return 0;
+        if (curve.keys === 3 && n >= 3) moveMiddleKey(p, 1, 2, 3, midTimeFor(curve, "normal", 0));
+        var segs = 0;
+        for (var s = 1; s < p.numKeys; s++) if (applyBezToSegment(p, s, s + 1, bezForSegment(curve, "normal", s - 1))) segs++;
+        return segs;
+    }
+    // marqueurs de synchro : ceux de la compo + ceux des calques audio
+    function valoMarkers(comp) {
+        var ts = [], i, k;
+        try { var cm = comp.markerProperty; for (k = 1; k <= cm.numKeys; k++) ts.push(cm.keyTime(k)); } catch (e) {}
+        for (i = 1; i <= comp.numLayers; i++) {
+            var L = comp.layer(i);
+            try {
+                if (L.hasAudio && !L.hasVideo) { var mp = L.property("ADBE Marker"); for (k = 1; k <= mp.numKeys; k++) ts.push(mp.keyTime(k)); }
+            } catch (e2) {}
+        }
+        ts.sort(function (a, b) { return a - b; });
+        var out = [];
+        for (i = 0; i < ts.length; i++) if (!out.length || ts[i] - out[out.length - 1] > comp.frameDuration / 2) out.push(ts[i]);
+        return out;
+    }
+    API.valoInsert = function (optsJson) {
+        try {
+            var comp = needComp(), o = arg(optsJson) || {}, fd = comp.frameDuration, i;
+            var item = valoFootage(String(o.path || ""));
+            if (!item) return fail("Fichier introuvable : " + o.path);
+            var marks = valoMarkers(comp), used = [];
+            for (i = 1; i <= comp.numLayers; i++) { var Ly = comp.layer(i); if (Ly.comment === VALO_TAG) used.push(Ly.inPoint); }
+            function isUsed(t) { for (var u = 0; u < used.length; u++) if (Math.abs(used[u] - t) < fd / 2) return true; return false; }
+            var t = null, next = null, mi;
+            for (mi = 0; mi < marks.length; mi++) if (!isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
+            var onMarker = t !== null;
+            if (!onMarker) t = comp.time;
+            var srcLen = item.duration || 1;
+            var a = Math.max(0, Math.min(srcLen, parseFloat(o.inT) || 0));
+            var b = (o.outT === null || o.outT === undefined || o.outT === "") ? srcLen : Math.max(a + fd, Math.min(srcLen, parseFloat(o.outT)));
+            var D = parseFloat(o.dur);
+            if (!(D > 0)) D = (next !== null) ? next - t : (b - a);
+            D = Math.max(fd * 2, Math.round(D / fd) * fd);
+            return undoable("Valo : poser le clip", function () {
+                var L = comp.layers.add(item);
+                L.comment = VALO_TAG;
+                try { L.name = (o.name || item.name); } catch (eN) {}
+                if (o.remap) {
+                    L.startTime = t;
+                    L.timeRemapEnabled = true;
+                    var p = L.property("ADBE Time Remapping");
+                    while (p.numKeys > 0) p.removeKey(1);
+                    var c = o.curve ? sanitizeCurve(o.curve) : null;
+                    var hit = parseFloat(o.hit);
+                    if (c && c.keys === 3) {
+                        p.setValueAtTime(t, a);
+                        p.setValueAtTime(t + D * c.mid[0], a + (b - a) * c.mid[1]);
+                        p.setValueAtTime(t + D, a + (b - a) * c.end);
+                    } else if (hit > a && hit < b) {
+                        var r = (hit - a) / (b - a);
+                        p.setValueAtTime(t, a); p.setValueAtTime(t + D * r, hit); p.setValueAtTime(t + D, b);
+                    } else {
+                        p.setValueAtTime(t, a); p.setValueAtTime(t + D, b);
+                    }
+                    L.inPoint = t; L.outPoint = t + D;
+                    if (c) valoCurveOnLayer(L, c);
+                } else {
+                    L.startTime = t - a;
+                    L.inPoint = t; L.outPoint = Math.min(t + D, t + (b - a));
+                }
+                return ok("\u00ab " + L.name + " \u00bb pos\u00e9 " + (onMarker ? "sur le marqueur \u00e0 " : "au curseur (aucun marqueur libre) \u00e0 ") + (Math.round(t * 100) / 100) + " s.", { t: t });
+            });
+        } catch (e) { return fail("Erreur : " + e.message); }
+    };
+    // nouvelle courbe choisie : tous les clips Valo de la compo (et les calques s\u00e9lectionn\u00e9s en time remap) l'adoptent
+    API.valoApplyCurve = function (curveJson) {
+        try {
+            var comp = app.project.activeItem;
+            if (!(comp instanceof CompItem)) return ok("Courbe choisie. Elle sera appliqu\u00e9e aux prochains clips pos\u00e9s.");
+            var c = sanitizeCurve(arg(curveJson)), n = 0, i;
+            return undoable("Valo : courbe " + c.name, function () {
+                for (i = 1; i <= comp.numLayers; i++) {
+                    var L = comp.layer(i);
+                    if ((L.comment === VALO_TAG || L.selected) && L.timeRemapEnabled) { if (valoCurveOnLayer(L, c)) n++; }
+                }
+                return ok("Courbe \u00ab " + c.name + " \u00bb appliqu\u00e9e \u00e0 " + n + " clip(s).");
+            });
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
