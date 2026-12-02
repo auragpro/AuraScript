@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.7.0";
+    var VERSION = "3.7.1";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -313,7 +313,7 @@
     var tabs = document.querySelectorAll(".tab");
     function showPage(p) {
         for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle("active", tabs[i].getAttribute("data-page") === p);
-        ["tools", "intro", "curve", "presets"].forEach(function (name) { $("page-" + name).classList.toggle("hidden", name !== p); });
+        ["tools", "intro", "curve", "presets", "valo"].forEach(function (name) { $("page-" + name).classList.toggle("hidden", name !== p); });
         $("scroller").scrollTop = 0;
         try { localStorage.setItem("aura.page", p); } catch (e) {}
         if (p === "curve") requestAnimationFrame(function () { drawEditor(); drawThumbs(); });
@@ -1274,6 +1274,7 @@
     function loadLib(selectId) {
         return host("curvesList").then(function (r) {
             lib = (r && r.ok && r.data) ? r.data : [];
+            try { Valo.curves(); } catch (eV) {}
             if (selectId) { for (var i = 0; i < lib.length; i++) if (lib[i].id === selectId) { cur = clone(lib[i]); break; } }
             renderThumbs(); drawEditor(); refreshFields();
         });
@@ -1708,6 +1709,139 @@
         return { init: init };
     })();
     Lock.init();
+
+
+    // =====================================================================
+    // VALO : banque de clips Valorant, courbe de vélocité globale, pose sur les marqueurs
+    // fichier : %APPDATA%\AuraScript\valo-clips.json  { clips: [ { id, name, path, tags[], remap, inT, outT, hit, dur } ] }
+    // =====================================================================
+    var Valo = (function () {
+        var CATS = ["Flickaway", "Jett Dash", "Kunai Jett", "2K", "3K", "4K"];
+        var data = { clips: [] }, filter = "TOUT", dlgClip = null, dlgNew = null, dlgTags = {}, clickT = 0;
+        function file() { return path.join(process.env.APPDATA || os.homedir(), "AuraScript", "valo-clips.json"); }
+        function load() { try { data = JSON.parse(fs.readFileSync(file(), "utf8")); } catch (e) { data = { clips: [] }; } if (!Array.isArray(data.clips)) data.clips = []; }
+        function save() { try { fs.mkdirSync(path.dirname(file()), { recursive: true }); fs.writeFileSync(file(), JSON.stringify(data, null, 1), "utf8"); } catch (e) { status("Impossible d'enregistrer la banque : " + e.message); } }
+        function num(v) { var n = parseFloat(v); return isNaN(n) ? null : n; }
+
+        // ---- courbe globale (reliée à la bibliothèque de courbes) ----
+        function curCurve() { var id = $("vlCurve").value; for (var i = 0; i < lib.length; i++) if (lib[i].id === id) return lib[i]; return null; }
+        function fillCurves() {
+            var s = $("vlCurve"), keep = s.value || (function () { try { return localStorage.getItem("aura.vlCurve") || ""; } catch (e) { return ""; } })();
+            s.innerHTML = '<option value="">— aucune courbe (linéaire) —</option>';
+            [[2, "2 clés"], [3, "3 clés"]].forEach(function (g) {
+                var items = lib.filter(function (c) { return (c.keys === 3 ? 3 : 2) === g[0]; });
+                if (!items.length) return;
+                var og = document.createElement("optgroup"); og.label = g[1];
+                items.forEach(function (c) { var o = document.createElement("option"); o.value = c.id; o.textContent = c.name; og.appendChild(o); });
+                s.appendChild(og);
+            });
+            s.value = [].some.call(s.options, function (o) { return o.value === keep; }) ? keep : "";
+        }
+
+        // ---- liste ----
+        function render() {
+            var f = $("vlFilters"); f.innerHTML = "";
+            ["TOUT"].concat(CATS).forEach(function (c) {
+                var n = c === "TOUT" ? data.clips.length : data.clips.filter(function (x) { return x.tags.indexOf(c) >= 0; }).length;
+                var b = document.createElement("button"); b.className = "ed-chip" + (filter === c ? " on" : ""); b.textContent = c + " " + n;
+                b.onclick = function () { filter = c; render(); };
+                f.appendChild(b);
+            });
+            var box = $("vlList"); box.innerHTML = "";
+            var list = data.clips.filter(function (x) { return filter === "TOUT" || x.tags.indexOf(filter) >= 0; });
+            if (!list.length) { box.innerHTML = '<div class="fx-empty">' + (data.clips.length ? "Aucun clip dans cette catégorie." : "Ta banque est vide. Clique sur « + » pour importer tes clips.") + '</div>'; return; }
+            list.forEach(function (c) {
+                var b = document.createElement("button");
+                b.className = "btn ed-item vl-item" + (c.remap ? " ready" : "");
+                b.title = c.name + "\n" + (c.tags.join(", ") || "sans catégorie") + "\n" + (c.remap ? "Prêt : clic = poser sur le prochain marqueur" : "Pas de time remap : clic = régler") + "\nDouble clic : régler le time remap";
+                var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = c.name;
+                var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = (c.remap ? "● prêt" : "○ à régler") + (c.tags.length ? " · " + c.tags.join(" · ") : "");
+                b.appendChild(nm); b.appendChild(sub);
+                b.addEventListener("click", function () {
+                    clearTimeout(clickT);
+                    clickT = setTimeout(function () { if (c.remap) insert(c); else openDlg(c); }, 260);   // on attend : c'est peut-être un double clic
+                });
+                b.addEventListener("dblclick", function () { clearTimeout(clickT); openDlg(c); });
+                box.appendChild(b);
+            });
+        }
+
+        // ---- pose sur la timeline ----
+        function insert(c) {
+            status("Pose de « " + c.name + " »...");
+            var cv = c.remap ? curCurve() : null;
+            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, inT: c.inT, outT: c.outT, hit: c.hit, dur: c.dur, curve: cv })).then(function (r) { showResult(r); });
+        }
+
+        // ---- fenêtre : import (catégories + time remap) / réglage d'un clip ----
+        function drawTags() {
+            var box = $("vlTags"); box.innerHTML = "";
+            CATS.forEach(function (t) {
+                var b = document.createElement("button"); b.className = "ed-chip" + (dlgTags[t] ? " on" : ""); b.textContent = t;
+                b.onclick = function () { if (dlgTags[t]) delete dlgTags[t]; else dlgTags[t] = true; drawTags(); };
+                box.appendChild(b);
+            });
+        }
+        function setVal(id, v) { $(id).value = (v === null || v === undefined) ? "" : v; }
+        function openDlg(c, newOnes) {
+            dlgClip = c || null; dlgNew = newOnes || null;
+            dlgTags = {}; ((c && c.tags) || (filter !== "TOUT" ? [filter] : [])).forEach(function (t) { dlgTags[t] = true; });
+            $("vlDlgTitle").textContent = newOnes ? (newOnes.length + " clip(s) à importer") : "Régler « " + c.name + " »";
+            $("vlNameRow").classList.toggle("hidden", !!newOnes);
+            $("vlDel").classList.toggle("hidden", !!newOnes);
+            $("vlName").value = c ? c.name : "";
+            $("vlRemap").checked = c ? !!c.remap : true;
+            setVal("vlIn", c ? c.inT : null); setVal("vlOut", c ? c.outT : null); setVal("vlHit", c ? c.hit : null); setVal("vlDur", c ? c.dur : null);
+            $("vlRemapBox").classList.toggle("hidden", !$("vlRemap").checked || !!newOnes);
+            $("vlSave").textContent = newOnes ? "Importer" : "Enregistrer";
+            drawTags();
+            $("vlDlg").classList.remove("hidden");
+        }
+        function closeDlg() { $("vlDlg").classList.add("hidden"); dlgClip = null; dlgNew = null; }
+        function saveDlg() {
+            var tags = CATS.filter(function (t) { return dlgTags[t]; }), remap = $("vlRemap").checked;
+            if (dlgNew) {
+                dlgNew.forEach(function (f) { data.clips.push({ id: "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: f.name, path: f.path, tags: tags, remap: remap, inT: null, outT: null, hit: null, dur: null }); });
+                save(); var n = dlgNew.length; closeDlg(); render();
+                status(n + " clip(s) ajouté(s) à la banque" + (remap ? ", prêts avec le time remap." : "."));
+                return;
+            }
+            var c = dlgClip; if (!c) return closeDlg();
+            c.name = $("vlName").value.replace(/^\s+|\s+$/g, "") || c.name; c.tags = tags; c.remap = remap;
+            c.inT = num($("vlIn").value); c.outT = num($("vlOut").value); c.hit = num($("vlHit").value); c.dur = num($("vlDur").value);
+            save(); closeDlg(); render(); status("« " + c.name + " » enregistré.");
+        }
+
+        function init() {
+            if (!fs) { $("vlList").innerHTML = '<div class="fx-empty">Cette page a besoin de Node.js.</div>'; return; }
+            load(); render();
+            try { $("vlCurve").value = localStorage.getItem("aura.vlCurve") || ""; } catch (e) {}
+            $("vlCurve").onchange = function () {
+                try { localStorage.setItem("aura.vlCurve", this.value); } catch (e) {}
+                var c = curCurve();
+                if (!c) { status("Aucune courbe : time remap linéaire."); return; }
+                host("valoApplyCurve", J(c)).then(function (r) { showResult(r); });
+            };
+            $("vlImport").onclick = function () {
+                host("valoPick").then(function (r) { if (r && r.ok && r.data && r.data.length) openDlg(null, r.data); });
+            };
+            $("vlRemap").onchange = function () { $("vlRemapBox").classList.toggle("hidden", !this.checked || !!dlgNew); };
+            $("vlCancel").onclick = closeDlg;
+            $("vlSave").onclick = saveDlg;
+            $("vlDel").onclick = function () {
+                var c = dlgClip; if (!c) return;
+                modal("Retirer « " + c.name + " » de la banque ? (le fichier vidéo n'est pas supprimé)").then(function (yes) {
+                    if (!yes) return;
+                    data.clips = data.clips.filter(function (x) { return x !== c; }); save(); closeDlg(); render();
+                });
+            };
+            $("vlRead").onclick = function () {
+                host("valoReadLayer").then(function (r) { if (r.ok && r.data) { setVal("vlIn", r.data.inT); setVal("vlOut", r.data.outT); } showResult(r); });
+            };
+        }
+        return { init: init, curves: fillCurves };
+    })();
+    Valo.init();
 
     // =====================================================================
     // Démarrage
