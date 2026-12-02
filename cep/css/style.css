@@ -669,3 +669,10 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .lock-msg { min-height: 14px; color: #e3b3ad; font-size: calc(var(--fs) - 1px); text-align: center; }
 .lock-pc { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: #8d8d96; font-size: calc(var(--fs) - 1px); }
 .lock-pc b { color: #e6e6ea; font-family: Consolas, "Cascadia Mono", monospace; letter-spacing: .5px; user-select: text; }
+/* 3.7.1 : page VALO */
+.vl-filters { margin-bottom: 2px; }
+.vl-item.ready .sub { color: #8fd19e; opacity: .9; }
+.vl-dlg { max-width: 320px; display: flex; flex-direction: column; gap: 8px; }
+.vl-dlg .ed-lrow input { width: 0; flex: 1; min-width: 0; }
+.vl-dlg .ed-lrow > label { width: auto; }
+#vlDlg .hidden, .vl-dlg .hidden { display: none; }
