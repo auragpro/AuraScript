@@ -1,5 +1,5 @@
 {
-  "version": "3.8.7",
+  "version": "3.8.8",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,6 +9,6 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "CLIPS : un marqueur recouvert par un clip qui déborde est aussi sauté (plus de superposition)"
+    "CLIPS : changer de catégorie ferme le couteau ouvert"
   ]
 }
