@@ -664,3 +664,8 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .modal-sel { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .modal-sel label { font-size: 11px; opacity: .7; white-space: nowrap; }
 .modal-sel select { flex: 1; }
+.vl-rev { max-width: 560px; width: 94%; max-height: 90vh; }
+.vl-rev-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; overflow-y: auto; max-height: 62vh; padding: 2px; }
+.vl-rev-it { display: flex; flex-direction: column; gap: 2px; padding: 3px; border: 2px solid transparent; border-radius: 6px; background: rgba(255,255,255,.04); opacity: .35; cursor: pointer; color: inherit; font-size: 10px; }
+.vl-rev-it.on { opacity: 1; border-color: rgba(var(--acc-rgb), .9); }
+.vl-rev-it canvas { width: 100%; height: auto; border-radius: 4px; display: block; }
