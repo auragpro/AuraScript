@@ -676,3 +676,18 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .vl-dlg .ed-lrow input { width: 0; flex: 1; min-width: 0; }
 .vl-dlg .ed-lrow > label { width: auto; }
 #vlDlg .hidden, .vl-dlg .hidden { display: none; }
+/* 3.7.2 : VALO — sélecteur de courbe en images, éditeur de points */
+.vl-cwrap { position: relative; }
+.vl-cbtn { width: 100%; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 8px; text-align: left; }
+.vl-cbtn canvas { width: 54px; height: 30px; flex-shrink: 0; }
+.vl-caret { opacity: .6; }
+.vl-cpop { position: absolute; left: 0; right: 0; top: 44px; z-index: 50; max-height: 300px; padding: 6px; background: #18181b; border: 1px solid #33333a; border-radius: calc(var(--rad) + 2px); box-shadow: 0 12px 28px rgba(0,0,0,.55); }
+.vl-cpop.hidden { display: none; }
+#vlCard.drop { outline: 2px dashed rgba(var(--acc-rgb), .8); outline-offset: -4px; }
+.vl-dlg { max-width: 360px; max-height: 92vh; overflow-y: auto; }
+.vl-vid { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--rad); display: block; }
+.vl-graph { width: 100%; height: 110px; display: block; background: #0c0c0e; border: 1px solid #26262b; border-radius: var(--rad); }
+#vlPts .ed-chip { font-family: Consolas, "Cascadia Mono", monospace; }
+.vl-cat-btn { min-width: 24px; display: inline-flex; align-items: center; justify-content: center; }
+.ed-chip.vl-del { border-color: #b9443a; color: #f0c4bf; }
+.ed-chip.vl-del:hover { background: rgba(185, 68, 58, .25); }
