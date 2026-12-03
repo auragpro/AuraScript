@@ -1,5 +1,5 @@
 // AuraScript \u2014 logique After Effects appel\u00e9e par le panneau HTML (CEP)
-// version: 3.7.8
+// version: 3.7.9
 (function () {
     var SCRIPT_NAME = "AuraScript";
     var SETTINGS_SECTION = "AuraScript";
@@ -1941,7 +1941,8 @@
                     if (!L.canSetTimeRemapEnabled) throw new Error("ce clip ne peut pas avoir de remappage temporel");
                     L.timeRemapEnabled = true;
                     var p = L.property("ADBE Time Remapping");
-                    var old = []; for (var ok0 = 1; ok0 <= p.numKeys; ok0++) old.push(p.keyTime(ok0));   // cles creees par AE : retirees apres avoir pose les notres
+                    var setT = [];
+                    var sv = function (tt, vv) { p.setValueAtTime(tt, vv); setT.push(tt); };   // temps des cles qu'on pose : toutes les autres (celles creees par AE) sont retirees apres
                     var c = o.curve ? sanitizeCurve(o.curve) : null;
                     var hit = parseFloat(o.hit), pts = [];
                     if (o.points instanceof Array) for (var q = 0; q < o.points.length; q++) { var pv = parseFloat(o.points[q]); if (pv >= 0 && pv <= srcLen) pts.push(pv); }
@@ -1949,25 +1950,22 @@
                     if (pts.length >= 2) {
                         // points places a la main : repartis sur la duree, la courbe s'applique entre chaque point
                         L.comment = VALO_TAG + ":P";
-                        for (q = 0; q < pts.length; q++) p.setValueAtTime(t + D * q / (pts.length - 1), pts[q]);
+                        for (q = 0; q < pts.length; q++) sv(t + D * q / (pts.length - 1), pts[q]);
                     } else if (c && c.keys === 3) {
-                        p.setValueAtTime(t, a);
-                        p.setValueAtTime(t + D * c.mid[0], a + (b - a) * c.mid[1]);
-                        p.setValueAtTime(t + D, a + (b - a) * c.end);
+                        sv(t, a);
+                        sv(t + D * c.mid[0], a + (b - a) * c.mid[1]);
+                        sv(t + D, a + (b - a) * c.end);
                     } else if (hit > a && hit < b) {
                         var r = (hit - a) / (b - a);
-                        p.setValueAtTime(t, a); p.setValueAtTime(t + D * r, hit); p.setValueAtTime(t + D, b);
+                        sv(t, a); sv(t + D * r, hit); sv(t + D, b);
                     } else {
-                        p.setValueAtTime(t, a); p.setValueAtTime(t + D, b);
+                        sv(t, a); sv(t + D, b);
                     }
-                    // enleve les cles d'origine qui ne font pas partie des notres
-                    for (var kk = p.numKeys; kk >= 1; kk--) {
+                    // enleve toutes les cles qui ne sont pas les notres (ex : la cle de fin creee par AE a l'activation)
+                    for (var kk = p.numKeys; kk >= 1 && p.numKeys > 2; kk--) {
                         var kt = p.keyTime(kk), mine = false;
-                        if (kt >= t - fd / 2 && kt <= t + D + fd / 2) {
-                            if (pts.length >= 2) { for (var w = 0; w < pts.length; w++) if (Math.abs(kt - (t + D * w / (pts.length - 1))) < fd / 2) mine = true; }
-                            else mine = Math.abs(kt - t) < fd / 2 || Math.abs(kt - (t + D)) < fd / 2 || (p.numKeys > 2 && kk > 1 && kk < p.numKeys);
-                        }
-                        if (!mine && p.numKeys > 2) p.removeKey(kk);
+                        for (var w = 0; w < setT.length; w++) if (Math.abs(kt - setT[w]) < fd / 2) mine = true;
+                        if (!mine) p.removeKey(kk);
                     }
                     L.inPoint = t; L.outPoint = t + D;
                     if (c) valoCurveOnLayer(L, c);
