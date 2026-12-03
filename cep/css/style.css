@@ -691,3 +691,11 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .vl-cat-btn { min-width: 24px; display: inline-flex; align-items: center; justify-content: center; }
 .ed-chip.vl-del { border-color: #b9443a; color: #f0c4bf; }
 .ed-chip.vl-del:hover { background: rgba(185, 68, 58, .25); }
+/* 3.7.5 : couteaux + suppression de clips */
+.vl-list { display: flex; flex-direction: column; gap: 4px; }
+.vl-cut-head { display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 5px 2px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.vl-cut-head .t { flex: 1; font-weight: 600; }
+.vl-cut-head .tw { width: 10px; opacity: .6; }
+.vl-cut-grid { margin: 2px 0 6px; }
+.vl-item.picked { background: rgba(185, 68, 58, .22) !important; border-color: #b9443a !important; }
+.vl-dlg:focus { outline: none; }
