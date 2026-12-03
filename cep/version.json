@@ -1,5 +1,5 @@
 {
-  "version": "3.7.6",
+  "version": "3.7.7",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,6 +9,8 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "CLIPS : vignettes avec une image de chaque clip, 2 par ligne, rangées par couteau"
+    "CLIPS : couteaux en cartes avec image, clic = ouvrir le couteau",
+    "Dernier point du time remap automatique (4 images avant la fin, réglable)",
+    "Frame blending (mouvement des pixels) activé automatiquement"
   ]
 }
