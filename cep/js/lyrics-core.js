@@ -1,4 +1,3 @@
-// AuraScript — calcul des paroles (alignement, calage sur le signal) — partagé avec l'ancienne version
 (function (G) {
     var VOICE_FILTER = "aformat=channel_layouts=stereo,aresample=16000,dialoguenhance=original=0:enhance=3," +
         "pan=mono|c0=FC,highpass=f=200,lowpass=f=3000,asetnsamples=n=160:p=0," +
@@ -38,11 +37,11 @@
         var re = /"text"\s*:\s*"((?:[^"\\]|\\.)*)"((?:(?!"text")[\s\S])*?)"t_dtw"\s*:\s*(-?[\d.]+)/g, m;
         while ((m = re.exec(chunk)) !== null) {
             var tx = unescapeJsonText(m[1]);
-            if (/^\s*\[_/.test(tx) || !trim(tx)) continue; // tokens spéciaux [_BEG_], [_TT_..]
+            if (/^\s*\[_/.test(tx) || !trim(tx)) continue;
             var t = parseFloat(m[3]);
             if (isNaN(t) || t < 0) return fallback;
             t = t / 100;
-            if (Math.abs(t - fallback) > 1.5) return fallback; // valeur aberrante : on garde l'estimation normale
+            if (Math.abs(t - fallback) > 1.5) return fallback;
             return (t + fallback) / 2;
         }
         return fallback;
@@ -60,7 +59,7 @@
             m = [null, null, null, sg.text];
             var w = trim(unescapeJsonText(m[3]));
             if (!w) continue;
-            if (/[\[\]\(\)\*♪♫]/.test(w)) continue; // [Musique], (rires), ♪
+            if (/[\[\]\(\)\*♪♫]/.test(w)) continue;
             w = w.replace(/^[^\wÀ-ÿ']+|[^\wÀ-ÿ']+$/g, "");
             if (!w) continue;
             words.push({ t: dtwStart(txt.substring(sg.end, chunkEnd), sg.from), w: w });
@@ -132,7 +131,6 @@
         var orig = [], isM = [];
         for (i = 0; i < n; i++) { orig.push(words[i].t); isM.push(words[i].m !== false); }
 
-        // 1) mots reconnus
         var prev = -1;
         for (i = 0; i < n; i++) {
             if (!isM[i]) continue;
@@ -144,14 +142,12 @@
             prev = v;
         }
 
-        // 2) mots devinés, entre leurs voisins reconnus
         for (i = 0; i < n; i++) {
             if (isM[i]) continue;
             var pi = i - 1, ni = i + 1;
             while (ni < n && !isM[ni]) ni++;
             var lo = (pi >= 0) ? words[pi].t : -1;
             var hi = (ni < n) ? words[ni].t : 1e9;
-            // estimation recalée selon le déplacement des voisins reconnus
             var est = orig[i];
             var pa = i - 1; while (pa >= 0 && !isM[pa]) pa--;
             if (pa >= 0 && ni < n && orig[ni] > orig[pa]) {
@@ -210,7 +206,6 @@
         var times = [];
         for (i = 0; i < n; i++) times.push(null);
 
-        // programmation dynamique : meilleure correspondance dans l'ordre (mots ressemblants)
         if (m) {
             var dp = [], bt = [];
             for (i = 0; i <= n; i++) { dp.push([]); bt.push([]); for (j = 0; j <= m; j++) { dp[i].push(0); bt[i].push(0); } }
@@ -236,7 +231,6 @@
         for (i = 0; i < n; i++) { matchedFlags.push(times[i] !== null); if (times[i] !== null) matched++; }
         if (!matched) return { words: null, matched: 0 };
 
-        // mots non trouvés : répartis entre leurs voisins trouvés (selon la longueur des mots)
         var step = 0.25;
         var first = -1, last = -1;
         for (i = 0; i < n; i++) if (times[i] !== null) { if (first < 0) first = i; last = i; }
