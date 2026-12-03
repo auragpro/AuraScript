@@ -1,5 +1,5 @@
 // AuraScript \u2014 logique After Effects appel\u00e9e par le panneau HTML (CEP)
-// version: 3.7.7
+// version: 3.7.8
 (function () {
     var SCRIPT_NAME = "AuraScript";
     var SETTINGS_SECTION = "AuraScript";
@@ -1923,6 +1923,8 @@
             var onMarker = t !== null;
             if (!onMarker) t = comp.time;
             var srcLen = item.duration || 1;
+            var eo = parseFloat(o.endOff);   // keyframe auto : N images avant la fin du clip, ajoutee a la pose
+            if (o.remap && eo >= 0 && o.points instanceof Array) o.points.push(Math.max(0, srcLen - eo * (item.frameDuration || fd)));
             var a = Math.max(0, Math.min(srcLen, parseFloat(o.inT) || 0));
             var b = (o.outT === null || o.outT === undefined || o.outT === "") ? srcLen : Math.max(a + fd, Math.min(srcLen, parseFloat(o.outT)));
             var D = parseFloat(o.dur);
