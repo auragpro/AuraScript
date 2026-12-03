@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.0.8";
+    var VERSION = "4.0.9";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1950,10 +1950,10 @@
             if (ffEnc) return Promise.resolve(ffEnc);
             return run(ff, ["-hide_banner", "-encoders"]).then(function (r) {
                 var t = String(r.out || "") + String(r.err || "");
-                if (/\blibvpx\b/.test(t)) ffEnc = { ext: ".webm", a: ["-c:v", "libvpx", "-b:v", "2M", "-g", "8", "-deadline", "realtime", "-cpu-used", "16", "-threads", "8", "-auto-alt-ref", "0", "-lag-in-frames", "0", "-pix_fmt", "yuv420p"] };
-                else if (/\blibx264\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "fastdecode", "-crf", "28", "-g", "8", "-pix_fmt", "yuv420p"] };
-                else if (/\blibopenh264\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "libopenh264", "-b:v", "3M", "-g", "8", "-pix_fmt", "yuv420p"] };
-                else if (/\bh264_mf\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "h264_mf", "-b:v", "3M", "-g", "8", "-pix_fmt", "nv12"] };
+                if (/\blibvpx\b/.test(t)) ffEnc = { ext: ".webm", a: ["-c:v", "libvpx", "-b:v", "10M", "-g", "8", "-deadline", "realtime", "-cpu-used", "16", "-threads", "8", "-auto-alt-ref", "0", "-lag-in-frames", "0", "-pix_fmt", "yuv420p"] };
+                else if (/\blibx264\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "fastdecode", "-crf", "20", "-g", "8", "-pix_fmt", "yuv420p"] };
+                else if (/\blibopenh264\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "libopenh264", "-b:v", "12M", "-g", "8", "-pix_fmt", "yuv420p"] };
+                else if (/\bh264_mf\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "h264_mf", "-b:v", "12M", "-g", "8", "-pix_fmt", "nv12"] };
                 else ffEnc = { none: true };
                 return ffEnc;
             });
@@ -1963,7 +1963,7 @@
             var ff = (fs && cp) ? ffmpeg() : null;
             if (!ff) return Promise.resolve(null);
             var st; try { st = fs.statSync(c.path); } catch (e) { return Promise.resolve(null); }
-            var key = nodeRequire("crypto").createHash("sha1").update("v3|" + c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16);
+            var key = nodeRequire("crypto").createHash("sha1").update("v4|" + c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16);
             if (pxBusy[key]) return pxBusy[key];
             var dir = path.join(ROOT, "proxies");
             var job = encoder(ff).then(function (enc) {
@@ -1979,7 +1979,7 @@
                 }
                 if (dlgClip === c) $("vlProxy").textContent = "Préparation de l'aperçu…";
                 var part = out + ".part" + enc.ext;
-                return run(ff, ["-hide_banner", "-y", "-hwaccel", "auto", "-i", c.path, "-an", "-sn", "-vf", "scale=-2:'min(360,ih)'"].concat(enc.a, [part]), prog).then(function (r) {
+                return run(ff, ["-hide_banner", "-y", "-hwaccel", "auto", "-i", c.path, "-an", "-sn", "-vf", "scale=-2:'min(1080,ih)'"].concat(enc.a, [part]), prog).then(function (r) {
                     var m = /(\d+(?:\.\d+)?) fps/.exec(r.err || ""); if (m) c.fps = parseFloat(m[1]);
                     if (r.code !== 0) { try { fs.unlinkSync(part); } catch (e) {} return null; }
                     fs.renameSync(part, out);
