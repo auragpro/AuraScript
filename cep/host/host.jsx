@@ -1,5 +1,5 @@
 // AuraScript \u2014 logique After Effects appel\u00e9e par le panneau HTML (CEP)
-// version: 3.7.1
+// version: 3.7.2
 (function () {
     var SCRIPT_NAME = "AuraScript";
     var SETTINGS_SECTION = "AuraScript";
@@ -1890,7 +1890,7 @@
         if (!L.timeRemapEnabled) return 0;
         var p = L.property("ADBE Time Remapping"), n = p.numKeys;
         if (n < 2) return 0;
-        if (curve.keys === 3 && n >= 3) moveMiddleKey(p, 1, 2, 3, midTimeFor(curve, "normal", 0));
+        if (curve.keys === 3 && n === 3 && L.comment === VALO_TAG) moveMiddleKey(p, 1, 2, 3, midTimeFor(curve, "normal", 0));   // pas pour les points places a la main
         var segs = 0;
         for (var s = 1; s < p.numKeys; s++) if (applyBezToSegment(p, s, s + 1, bezForSegment(curve, "normal", s - 1))) segs++;
         return segs;
@@ -1916,7 +1916,7 @@
             var item = valoFootage(String(o.path || ""));
             if (!item) return fail("Fichier introuvable : " + o.path);
             var marks = valoMarkers(comp), used = [];
-            for (i = 1; i <= comp.numLayers; i++) { var Ly = comp.layer(i); if (Ly.comment === VALO_TAG) used.push(Ly.inPoint); }
+            for (i = 1; i <= comp.numLayers; i++) { var Ly = comp.layer(i); if (String(Ly.comment).indexOf(VALO_TAG) === 0) used.push(Ly.inPoint); }
             function isUsed(t) { for (var u = 0; u < used.length; u++) if (Math.abs(used[u] - t) < fd / 2) return true; return false; }
             var t = null, next = null, mi;
             for (mi = 0; mi < marks.length; mi++) if (!isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
@@ -1926,7 +1926,9 @@
             var a = Math.max(0, Math.min(srcLen, parseFloat(o.inT) || 0));
             var b = (o.outT === null || o.outT === undefined || o.outT === "") ? srcLen : Math.max(a + fd, Math.min(srcLen, parseFloat(o.outT)));
             var D = parseFloat(o.dur);
-            if (!(D > 0)) D = (next !== null) ? next - t : (b - a);
+            var span = b - a;
+            if (o.points instanceof Array && o.points.length >= 2) { var mn = 1e9, mx = -1e9; for (var z = 0; z < o.points.length; z++) { var zv = parseFloat(o.points[z]); if (zv < mn) mn = zv; if (zv > mx) mx = zv; } if (mx > mn) span = mx - mn; }
+            if (!(D > 0)) D = (next !== null) ? next - t : span;
             D = Math.max(fd * 2, Math.round(D / fd) * fd);
             return undoable("Valo : poser le clip", function () {
                 var L = comp.layers.add(item);
@@ -1938,8 +1940,14 @@
                     var p = L.property("ADBE Time Remapping");
                     while (p.numKeys > 0) p.removeKey(1);
                     var c = o.curve ? sanitizeCurve(o.curve) : null;
-                    var hit = parseFloat(o.hit);
-                    if (c && c.keys === 3) {
+                    var hit = parseFloat(o.hit), pts = [];
+                    if (o.points instanceof Array) for (var q = 0; q < o.points.length; q++) { var pv = parseFloat(o.points[q]); if (pv >= 0 && pv <= srcLen) pts.push(pv); }
+                    pts.sort(function (x, y) { return x - y; });
+                    if (pts.length >= 2) {
+                        // points places a la main : repartis sur la duree, la courbe s'applique entre chaque point
+                        L.comment = VALO_TAG + ":P";
+                        for (q = 0; q < pts.length; q++) p.setValueAtTime(t + D * q / (pts.length - 1), pts[q]);
+                    } else if (c && c.keys === 3) {
                         p.setValueAtTime(t, a);
                         p.setValueAtTime(t + D * c.mid[0], a + (b - a) * c.mid[1]);
                         p.setValueAtTime(t + D, a + (b - a) * c.end);
@@ -1968,7 +1976,7 @@
             return undoable("Valo : courbe " + c.name, function () {
                 for (i = 1; i <= comp.numLayers; i++) {
                     var L = comp.layer(i);
-                    if ((L.comment === VALO_TAG || L.selected) && L.timeRemapEnabled) { if (valoCurveOnLayer(L, c)) n++; }
+                    if ((String(L.comment).indexOf(VALO_TAG) === 0 || L.selected) && L.timeRemapEnabled) { if (valoCurveOnLayer(L, c)) n++; }
                 }
                 return ok("Courbe \u00ab " + c.name + " \u00bb appliqu\u00e9e \u00e0 " + n + " clip(s).");
             });
