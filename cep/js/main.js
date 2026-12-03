@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.9.1";
+    var VERSION = "3.9.2";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1865,12 +1865,12 @@
             }
             return find(path.join(ROOT, "whisper", "ffmpeg"), 0);
         }
-        function run(exe, args) {
+        function run(exe, args, onErr) {
             return new Promise(function (res) {
                 var err = "", out = "", p;
                 try { p = cp.spawn(exe, args, { windowsHide: true }); } catch (e) { res({ code: -1, err: String(e) }); return; }
                 try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e2) {}
-                p.stdout.on("data", function (d) { out += d; }); p.stderr.on("data", function (d) { err += d; });
+                p.stdout.on("data", function (d) { out += d; }); p.stderr.on("data", function (d) { d = String(d); err += d; if (onErr) onErr(d, err); });
                 p.on("error", function (e) { res({ code: -1, err: String(e) }); }); p.on("close", function (c) { res({ code: c, out: out, err: err }); });
             });
         }
@@ -1878,33 +1878,48 @@
             if (ffEnc) return Promise.resolve(ffEnc);
             return run(ff, ["-hide_banner", "-encoders"]).then(function (r) {
                 var t = String(r.out || "") + String(r.err || "");
-                if (/\blibvpx\b/.test(t)) ffEnc = { ext: ".webm", a: ["-c:v", "libvpx", "-b:v", "4M", "-g", "1", "-deadline", "realtime", "-cpu-used", "8", "-auto-alt-ref", "0", "-pix_fmt", "yuv420p"] };
-                else if (/\blibx264\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "26", "-g", "1", "-pix_fmt", "yuv420p"] };
-                else if (/\blibopenh264\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "libopenh264", "-b:v", "6M", "-g", "1", "-pix_fmt", "yuv420p"] };
-                else if (/\bh264_mf\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "h264_mf", "-b:v", "6M", "-g", "1", "-pix_fmt", "nv12"] };
+                if (/\blibvpx\b/.test(t)) ffEnc = { ext: ".webm", a: ["-c:v", "libvpx", "-b:v", "2M", "-g", "8", "-deadline", "realtime", "-cpu-used", "16", "-threads", "8", "-auto-alt-ref", "0", "-lag-in-frames", "0", "-pix_fmt", "yuv420p"] };
+                else if (/\blibx264\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "fastdecode", "-crf", "28", "-g", "8", "-pix_fmt", "yuv420p"] };
+                else if (/\blibopenh264\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "libopenh264", "-b:v", "3M", "-g", "8", "-pix_fmt", "yuv420p"] };
+                else if (/\bh264_mf\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "h264_mf", "-b:v", "3M", "-g", "8", "-pix_fmt", "nv12"] };
                 else ffEnc = { none: true };
                 return ffEnc;
             });
         }
+        var pxBusy = {}, pxQ = Promise.resolve();
         function proxyFor(c) {
             var ff = (fs && cp) ? ffmpeg() : null;
             if (!ff) return Promise.resolve(null);
             var st; try { st = fs.statSync(c.path); } catch (e) { return Promise.resolve(null); }
-            var key = nodeRequire("crypto").createHash("sha1").update("v2|" + c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16);
+            var key = nodeRequire("crypto").createHash("sha1").update("v3|" + c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16);
+            if (pxBusy[key]) return pxBusy[key];
             var dir = path.join(ROOT, "proxies");
-            return encoder(ff).then(function (enc) {
+            var job = encoder(ff).then(function (enc) {
                 if (enc.none) return null;
                 var out = path.join(dir, key + enc.ext);
                 if (fs.existsSync(out)) return out;
                 fs.mkdirSync(dir, { recursive: true });
-                $("vlProxy").textContent = "Préparation de l'aperçu fluide…";
-                return run(ff, ["-hide_banner", "-y", "-threads", "2", "-i", c.path, "-an", "-vf", "scale=-2:'min(480,ih)'"].concat(enc.a, [out + ".part" + enc.ext])).then(function (r) {
+                var dur = 0;
+                function prog(d, all) {
+                    if (!dur) { var m0 = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(all); if (m0) dur = +m0[1] * 3600 + +m0[2] * 60 + parseFloat(m0[3]); }
+                    var m1 = /time=(\d+):(\d+):(\d+(?:\.\d+)?)/g, m, last = null; while ((m = m1.exec(d))) last = m;
+                    if (last && dur && dlgClip === c) $("vlProxy").textContent = "Préparation de l'aperçu… " + Math.min(99, Math.round((+last[1] * 3600 + +last[2] * 60 + parseFloat(last[3])) / dur * 100)) + " %";
+                }
+                if (dlgClip === c) $("vlProxy").textContent = "Préparation de l'aperçu…";
+                var part = out + ".part" + enc.ext;
+                return run(ff, ["-hide_banner", "-y", "-hwaccel", "auto", "-i", c.path, "-an", "-sn", "-vf", "scale=-2:'min(360,ih)'"].concat(enc.a, [part]), prog).then(function (r) {
                     var m = /(\d+(?:\.\d+)?) fps/.exec(r.err || ""); if (m) c.fps = parseFloat(m[1]);
-                    if (r.code !== 0) { try { fs.unlinkSync(out + ".part" + enc.ext); } catch (e) {} return null; }
-                    fs.renameSync(out + ".part" + enc.ext, out);
+                    if (r.code !== 0) { try { fs.unlinkSync(part); } catch (e) {} return null; }
+                    fs.renameSync(part, out);
                     return out;
                 });
             }).catch(function () { return null; });
+            pxBusy[key] = job;
+            job.then(function () { delete pxBusy[key]; });
+            return job;
+        }
+        function prebuild(list) {
+            list.forEach(function (c) { pxQ = pxQ.then(function () { return proxyFor(c).then(function () { if (c.fps) save(); }); }); });
         }
 
         function vid() { return $("vlVid"); }
@@ -2026,6 +2041,7 @@
             if (dlgNew) {
                 dlgNew.forEach(function (f) { data.clips.push({ id: uid("v"), name: f.name, path: f.path, tags: tags, cut: cut, remap: remap, points: [] }); });
                 save(); var n = dlgNew.length, one = n === 1 ? data.clips[data.clips.length - 1] : null; closeDlg(); render();
+                prebuild(data.clips.slice(data.clips.length - n));
                 status(n + " clip(s) ajouté(s)." + (remap ? " Double clic sur un clip pour placer ses points." : ""));
                 if (one && remap) openDlg(one);
                 return;
