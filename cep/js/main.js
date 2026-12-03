@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.7.9";
+    var VERSION = "3.8.0";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -2000,8 +2000,8 @@
         function drawPts() {
             var box = $("vlPts"); box.innerHTML = "";
             dlgPts.forEach(function (t, i) {
-                var b = document.createElement("button"); b.className = "ed-chip"; b.textContent = (i + 1) + " · " + fmt(t) + "  ×"; b.title = "Supprimer ce point";
-                b.onclick = function () { dlgPts.splice(i, 1); drawPts(); drawGraph(); };
+                var b = document.createElement("button"); b.className = "ed-chip"; b.textContent = (i + 1) + " · " + fmt(t); b.title = "Aller à cette image";
+                b.onclick = function () { var v = vid(); v.pause(); $("vlPlay").textContent = "▶"; v.currentTime = t; syncTime(); };
                 box.appendChild(b);
             });
             $("vlUndoPt").disabled = !dlgPts.length;
