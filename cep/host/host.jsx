@@ -1,5 +1,5 @@
 // AuraScript \u2014 logique After Effects appel\u00e9e par le panneau HTML (CEP)
-// version: 3.8.6
+// version: 3.8.7
 (function () {
     var SCRIPT_NAME = "AuraScript";
     var SETTINGS_SECTION = "AuraScript";
@@ -1920,9 +1920,10 @@
             for (i = 1; i <= comp.numLayers; i++) {
                 var Ly = comp.layer(i), isV = false;
                 try { isV = String(Ly.comment).indexOf(VALO_TAG) === 0 || (Ly.hasVideo && Ly.source && (Ly.source instanceof FootageItem) && !Ly.source.mainSource.isStill && !(Ly.source.mainSource instanceof SolidSource) && !Ly.adjustmentLayer); } catch (eV) {}
-                if (isV) used.push(Ly.inPoint);
+                if (isV) used.push([Ly.inPoint, Ly.outPoint]);
             }
-            function isUsed(t) { for (var u = 0; u < used.length; u++) if (Math.abs(used[u] - t) < fd / 2) return true; return false; }
+            // pris si un clip commence dessus OU le recouvre (meme s'il deborde d'avant)
+            function isUsed(t) { for (var u = 0; u < used.length; u++) if (t > used[u][0] - fd / 2 && t < used[u][1] - fd / 2) return true; return false; }
             var t = null, next = null, mi;
             for (mi = 0; mi < marks.length; mi++) if (!isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
             var onMarker = t !== null;
