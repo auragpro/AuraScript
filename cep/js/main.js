@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.0.4";
+    var VERSION = "4.0.5";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1814,8 +1814,9 @@
             if (lzObs) { lzObs.disconnect(); lzObs = null; }
             var box = $("vlList"); box.innerHTML = "";
             var q = query.toLowerCase();
-            var list = data.clips.filter(function (x) { return filter === "TOUT" || x.tags.indexOf(filter) >= 0; });
+            var list = data.clips.filter(function (x) { return filter === "TOUT" || x.tags.indexOf(filter) >= 0; }).sort(function (a, b) { return cmpN(a.name, b.name); });
             if (openCut && !cutName(openCut)) openCut = null;
+            try { localStorage.setItem("aura.vlView", JSON.stringify({ f: filter, k: openCut })); } catch (e0) {}
             if (openCut) {
                 var inside = list.filter(function (x) { return x.cut === openCut; });
                 var head = document.createElement("div"); head.className = "vl-open-head";
@@ -1828,9 +1829,19 @@
                 return;
             }
             if (!data.clips.length && !data.cuts.length) { box.innerHTML = '<div class="fx-empty">Aucun clip. Clique sur « + » ou glisse tes vidéos ici.</div>'; return; }
+            var hit = function (x) { return x.name.toLowerCase().indexOf(q) >= 0; };
             var cuts = data.cuts.filter(function (k) { return (!q || k.name.toLowerCase().indexOf(q) >= 0) && (filter === "TOUT" || k.cat === filter || list.some(function (x) { return x.cut === k.id; })); });
             var loose = list.filter(function (x) { return !x.cut || !cutName(x.cut); });
-            if (q) loose = loose.filter(function (x) { return x.name.toLowerCase().indexOf(q) >= 0; });
+            if (q) {
+                loose = loose.filter(hit);
+                var inCuts = list.filter(function (x) { return x.cut && cutName(x.cut) && hit(x) && !cuts.some(function (k) { return k.id === x.cut; }); });
+                if (inCuts.length) {
+                    var hc = document.createElement("div"); hc.className = "thumb-group"; hc.textContent = "Clips"; 
+                    var gq = grid(); inCuts.forEach(function (c) { gq.appendChild(clipTile(c)); });
+                    loose = loose.length ? loose : [];
+                    box.appendChild(hc); box.appendChild(gq);
+                }
+            }
             if (cuts.length) {
                 var gc = grid();
                 cuts.forEach(function (k) { gc.appendChild(cutCard(k, list.filter(function (x) { return x.cut === k.id; }))); });
@@ -1840,7 +1851,7 @@
                 if (cuts.length) { var h2 = document.createElement("div"); h2.className = "thumb-group"; h2.textContent = "Sans couteau"; box.appendChild(h2); }
                 var gl = grid(); loose.forEach(function (c) { gl.appendChild(clipTile(c)); }); box.appendChild(gl);
             }
-            if (!cuts.length && !loose.length) box.innerHTML = '<div class="fx-empty">' + (q ? 'Aucun couteau ne correspond à « ' + query.replace(/</g, "") + ' ».' : 'Aucun clip dans « ' + filter.replace(/</g, "") + ' ».') + '</div>';
+            if (!box.children.length) box.innerHTML = '<div class="fx-empty">' + (q ? 'Rien ne correspond à « ' + query.replace(/</g, "") + ' ».' : 'Aucun clip dans « ' + filter.replace(/</g, "") + ' ».') + '</div>';
         }
 
         var thQ = [], thBusy = false, thMem = {};
@@ -2277,7 +2288,9 @@
         }
         function init() {
             if (!fs) { $("vlList").innerHTML = '<div class="fx-empty">Cette page a besoin de Node.js.</div>'; return; }
-            load(); render();
+            load();
+            try { var vw = JSON.parse(localStorage.getItem("aura.vlView") || "{}"); if (vw.f && (vw.f === "TOUT" || CATS.indexOf(vw.f) >= 0)) filter = vw.f; if (vw.k && cutName(vw.k)) openCut = vw.k; } catch (e3) {}
+            render();
             try { curId = localStorage.getItem("aura.vlCurve") || ""; } catch (e) {}
             $("vlCurveBtn").onclick = function (e) { e.stopPropagation(); openPop($("vlCurvePop").classList.contains("hidden")); };
             document.addEventListener("click", function (e) { if (!e.target.closest || !e.target.closest("#vlCurvePop")) openPop(false); });
@@ -2334,6 +2347,8 @@
             $("vlPrev").onclick = function () { step(-1); };
             $("vlNext").onclick = function () { step(1); };
             $("vlDlg").addEventListener("keydown", function (e) {
+                if (e.key === "Escape") { e.preventDefault(); closeDlg(); return; }
+                if (e.key === "Enter" && e.target.tagName !== "BUTTON" && e.target.tagName !== "SELECT") { e.preventDefault(); saveDlg(); return; }
                 if (e.target.tagName === "INPUT" && e.target.type === "text") return;
                 if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); } else if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
                 else if (e.key === " ") { e.preventDefault(); $("vlPlay").click(); }
