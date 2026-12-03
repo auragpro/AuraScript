@@ -722,3 +722,7 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .vl-chk { display: flex; align-items: center; gap: 5px; font-size: 11px; }
 .vl-num { width: 52px; }
 .ed-chip.vl-auto { opacity: .75; border-style: dashed; cursor: default; }
+/* 3.8.5 : liste dans la fenêtre */
+.modal-sel { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.modal-sel label { font-size: 11px; opacity: .7; white-space: nowrap; }
+.modal-sel select { flex: 1; }
