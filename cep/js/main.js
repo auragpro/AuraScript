@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.0.0";
+    var VERSION = "4.0.1";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1760,7 +1760,7 @@
             var th = document.createElement("div"); th.className = "vl-th";
             var dot = document.createElement("span"); dot.className = "vl-dot" + (ready ? " ok" : ""); th.appendChild(dot);
             b.appendChild(th); b.appendChild(nm); b.appendChild(sub);
-            thumbFor(c, function (src) { var im = new Image(); im.decoding = "async"; im.onload = function () { th.insertBefore(im, dot); }; im.src = src; });
+            lazy(th, function () { thumbFor(c, function (src) { var im = new Image(); im.decoding = "async"; im.onload = function () { th.insertBefore(im, dot); }; im.src = src; }); });
             b.addEventListener("click", function () {
                 if (clipDel) { if (picked[c.id]) delete picked[c.id]; else picked[c.id] = true; b.classList.toggle("picked", !!picked[c.id]); updDel(); return; }
                 clearTimeout(clickT);
@@ -1777,7 +1777,7 @@
             var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = clipDel ? "Clic : supprimer ce couteau" : clips.length + " clip" + (clips.length > 1 ? "s" : "");
             b.appendChild(th); b.appendChild(nm); b.appendChild(sub);
             var first = clips[0] || data.clips.filter(function (x) { return x.cut === k.id; })[0];
-            if (first) thumbFor(first, function (src) { var im = new Image(); im.decoding = "async"; im.onload = function () { th.insertBefore(im, cnt); }; im.src = src; });
+            if (first) lazy(th, function () { thumbFor(first, function (src) { var im = new Image(); im.decoding = "async"; im.onload = function () { th.insertBefore(im, cnt); }; im.src = src; }); });
             b.title = clipDel ? "Supprimer le couteau « " + k.name + " »" : "Ouvrir « " + k.name + " »";
             b.onclick = function () {
                 if (!clipDel) { openCut = k.id; render(); $("vlList").scrollIntoView && $("vlCard").scrollIntoView({ block: "start" }); return; }
@@ -1793,6 +1793,7 @@
         function grid() { var g = document.createElement("div"); g.className = "ed-grid vl-cut-grid"; return g; }
         function render() {
             renderFilters();
+            if (lzObs) { lzObs.disconnect(); lzObs = null; }
             var box = $("vlList"); box.innerHTML = "";
             var q = query.toLowerCase();
             var list = data.clips.filter(function (x) { return filter === "TOUT" || x.tags.indexOf(filter) >= 0; });
@@ -1825,8 +1826,18 @@
         }
 
         var thQ = [], thBusy = false, thMem = {};
+        var lzObs = null;
+        function lazy(el, fn) {
+            if (!window.IntersectionObserver) { fn(); return; }
+            if (!lzObs) lzObs = new IntersectionObserver(function (es) {
+                es.forEach(function (e) { if (e.isIntersecting) { lzObs.unobserve(e.target); var f2 = e.target._lz; e.target._lz = null; if (f2) f2(); } });
+            }, { root: $("scroller"), rootMargin: "200px" });
+            el._lz = fn; lzObs.observe(el);
+        }
         function thumbFor(c, cb) {
-            if (thMem[c.path + "|" + (c.inT || 0)]) { cb(thMem[c.path + "|" + (c.inT || 0)]); return; }
+            var tk0 = c.path + "|" + (c.inT || 0);
+            if (thMem[tk0]) { cb(thMem[tk0]); return; }
+            for (var qi = 0; qi < thQ.length; qi++) if (thQ[qi].c.path + "|" + (thQ[qi].c.inT || 0) === tk0) { var old = thQ[qi].cb; thQ[qi].cb = function (u) { old(u); cb(u); }; return; }
             thQ.push({ c: c, cb: cb }); thNext();
         }
         function thNext() {
@@ -2265,7 +2276,7 @@
             $("vlCompil").onclick = splitCompil;
             var tabV = document.querySelector('.tab[data-page="valo"]'); if (tabV) tabV.addEventListener("click", refreshUsed);
             window.addEventListener("focus", function () { if (!$("page-valo").classList.contains("hidden")) refreshUsed(); });
-            setInterval(function () { if (!document.hidden && !window.__eco && !$("page-valo").classList.contains("hidden") && $("vlDlg").classList.contains("hidden")) refreshUsed(); }, 2500);
+            setInterval(function () { if (!document.hidden && !window.__eco && !$("page-valo").classList.contains("hidden") && $("vlDlg").classList.contains("hidden")) refreshUsed(); }, 4000);
             refreshUsed();
             $("vlDelCancel").onclick = function () { setClipDel(false); };
             $("vlDelOk").onclick = function () {
