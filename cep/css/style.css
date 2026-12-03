@@ -679,3 +679,7 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .vl-cutcard:hover { box-shadow: 4px -4px 0 -1px rgba(255,255,255,.09), 8px -8px 0 -2px rgba(255,255,255,.05), 0 4px 14px rgba(0,0,0,.35); }
 .vl-item .vl-th::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.35)); pointer-events: none; z-index: 1; }
 .vl-item .vl-dot, .vl-item .vl-count, .vl-item.used .vl-th::after { z-index: 2; }
+.vl-cut-grid { grid-template-columns: 1fr 1fr 1fr !important; gap: 6px !important; }
+.vl-item .nm { font-size: 11px; padding: 5px 6px 0; }
+.vl-item .sub { font-size: 9px; padding: 1px 6px 6px; }
+.vl-cutcard { margin: 6px 6px 0 0; }
