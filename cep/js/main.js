@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.9.6";
+    var VERSION = "3.9.7";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -2069,7 +2069,7 @@
         function analyzeDash(file, onProg) {
             return new Promise(function (resolve, reject) {
                 var ff = ffmpeg(); if (!ff) { reject(new Error("ffmpeg introuvable")); return; }
-                var W = 160, H = 90, FS = W * H * 3, buf = Buffer.alloc(0), cy = [], ce = [], df = [], prev = null, fpsV = 60, dur = 0, err = "";
+                var W = 320, H = 180, FS = W * H * 3, chunks = [], have = 0, E = [], cy = [], S = [], df = [], prev = null, snaps = {}, fpsV = 60, dur = 0, err = "";
                 var p; try { p = cp.spawn(ff, ["-hide_banner", "-hwaccel", "auto", "-i", file, "-an", "-sn", "-vf", "scale=" + W + ":" + H + ":flags=fast_bilinear,format=rgb24", "-f", "rawvideo", "pipe:1"], { windowsHide: true }); } catch (e) { reject(e); return; }
                 try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e2) {}
                 p.stderr.on("data", function (d) {
@@ -2077,71 +2077,121 @@
                     if (!dur) { var m0 = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(err); if (m0) dur = +m0[1] * 3600 + +m0[2] * 60 + parseFloat(m0[3]); }
                     var mf = /(\d+(?:\.\d+)?) fps/.exec(err); if (mf) fpsV = parseFloat(mf[1]);
                 });
-                function frame(b, o) {
-                    var n = 0, tot = 0, x, y, i, r, g, bl, mx, mn;
-                    for (y = 45; y < H; y++) for (x = 40; x < 150; x++) {
-                        i = o + (y * W + x) * 3; r = b[i]; g = b[i + 1]; bl = b[i + 2]; tot++;
-                        if (bl > 140 && g > 140) { mn = Math.min(g, bl); mx = Math.max(g, bl); if (r < 0.6 * mn && (mx - r) / mx > 0.35) n++; }
+                function cyan(b, i, strict) {
+                    var r = b[i], g = b[i + 1], bl = b[i + 2];
+                    if (bl <= 140 || g <= 140) return false;
+                    var mn = g < bl ? g : bl, mx = g > bl ? g : bl;
+                    return r < 0.6 * mn && (!strict || (mx - r) / mx > 0.35);
+                }
+                function frame(b) {
+                    var n = 0, x, y, i, s, k;
+                    for (y = 40; y < 170; y++) {
+                        for (x = 0; x < 48; x++) if (cyan(b, (y * W + x) * 3, false)) n++;
+                        for (x = 272; x < 320; x++) if (cyan(b, (y * W + x) * 3, false)) n++;
                     }
-                    cy.push(n / tot * 1000);
-                    n = 0; tot = 0;
-                    for (y = 20; y < 85; y++) for (x = 0; x < W; x += (x === 23 ? 113 : 1)) {
-                        i = o + (y * W + x) * 3; r = b[i]; g = b[i + 1]; bl = b[i + 2]; tot++;
-                        if (bl > 140 && g > 140 && r < 0.6 * Math.min(g, bl)) n++;
+                    E.push(n / (130 * 48) * 1000);
+                    n = 0;
+                    for (y = 90; y < 180; y += 2) for (x = 80; x < 300; x += 2) if (cyan(b, (y * W + x) * 3, true)) n++;
+                    cy.push(n / (45 * 110) * 1000);
+                    s = 0;
+                    for (y = 30; y < 150; y += 2) for (x = 60; x < 258; x += 2) {
+                        i = (y * W + x) * 3; var l0 = b[i] + b[i + 1] + b[i + 2];
+                        s += Math.abs(l0 - (b[i + 6] + b[i + 7] + b[i + 8])) + Math.abs(l0 - (b[i + W * 6] + b[i + W * 6 + 1] + b[i + W * 6 + 2]));
                     }
-                    ce.push(n / tot * 1000);
-                    var gr = new Float32Array(32 * 18), k = 0, s, yy, xx;
+                    S.push(s / (60 * 99 * 6));
+                    var nf = E.length - 1, sl = S.slice(Math.max(0, nf - 10), nf).sort(function (u, v) { return u - v; }), med = sl.length ? sl[sl.length >> 1] : 0;
+                    if (E[nf] >= 5 || cy[nf] >= 6 || (med && S[nf] <= 0.75 * med)) {
+                        var im = new Uint8ClampedArray(96 * 54 * 4), xi, yi, o2 = 0;
+                        for (yi = 0; yi < 54; yi++) for (xi = 0; xi < 96; xi++) { i = ((yi * 10 / 3 | 0) * W + (xi * 10 / 3 | 0)) * 3; im[o2++] = b[i]; im[o2++] = b[i + 1]; im[o2++] = b[i + 2]; im[o2++] = 255; }
+                        snaps[nf] = im;
+                    }
+                    var gr = new Float32Array(32 * 18), yy, xx;
+                    k = 0;
                     for (y = 0; y < 18; y++) for (x = 0; x < 32; x++) {
                         s = 0;
-                        for (yy = 0; yy < 5; yy++) for (xx = 0; xx < 5; xx++) { i = o + ((y * 5 + yy) * W + (x * 5 + xx)) * 3; s += b[i] * 0.3 + b[i + 1] * 0.59 + b[i + 2] * 0.11; }
-                        gr[k++] = s / 25;
+                        for (yy = 0; yy < 10; yy += 3) for (xx = 0; xx < 10; xx += 3) { i = ((y * 10 + yy) * W + (x * 10 + xx)) * 3; s += b[i] * 0.3 + b[i + 1] * 0.59 + b[i + 2] * 0.11; }
+                        gr[k++] = s / 16;
                     }
                     if (prev) { s = 0; for (k = 0; k < gr.length; k++) s += Math.abs(gr[k] - prev[k]); df.push(s / gr.length); } else df.push(0);
                     prev = gr;
                 }
                 p.stdout.on("data", function (d) {
-                    buf = buf.length ? Buffer.concat([buf, d]) : d;
-                    var o = 0; while (buf.length - o >= FS) { frame(buf, o); o += FS; }
-                    buf = buf.slice(o);
-                    if (onProg && dur && cy.length % 30 === 0) onProg(Math.min(99, Math.round(cy.length / fpsV / dur * 100)));
+                    chunks.push(d); have += d.length;
+                    if (have < FS) return;
+                    var all = Buffer.concat(chunks, have), o = 0;
+                    while (all.length - o >= FS) { frame(all.subarray(o, o + FS)); o += FS; }
+                    var rest = all.subarray(o); chunks = rest.length ? [Buffer.from(rest)] : []; have = rest.length;
+                    if (onProg && dur && E.length % 30 === 0) onProg(Math.min(99, Math.round(E.length / fpsV / dur * 100)));
                 });
                 p.on("error", reject);
                 p.on("close", function () {
-                    var n = cy.length, f = fpsV, cuts = [0], i, j;
+                    var n = E.length, f = fpsV, i, j, q;
                     if (n < 10) { reject(new Error("vidéo illisible")); return; }
+                    var maxL = Math.max(2, Math.round(f * 0.067)), pre = Math.max(2, Math.round(f * 0.067)), w = Math.max(2, Math.round(f / 30)), cand = [], s0 = -1;
+                    for (i = 1; i < n; i++) {
+                        if (E[i] >= 5) { if (s0 < 0) s0 = i; }
+                        else if (s0 >= 0) {
+                            var pk = 0, before = 0;
+                            for (j = s0; j < i; j++) if (E[j] > pk) pk = E[j];
+                            for (j = Math.max(0, s0 - pre); j < s0; j++) if (E[j] > before) before = E[j];
+                            if (i - s0 <= maxL && before < 5 && pk >= 10) cand.push([s0, pk]);
+                            s0 = -1;
+                        }
+                    }
+                    for (j = w; j < n - w; j++) {
+                        var a1 = 0, b1 = 0;
+                        for (q = 0; q < w; q++) { a1 += cy[j + q]; b1 += cy[j - 1 - q]; }
+                        var rise = (a1 - b1) / w;
+                        if (rise >= 8 && cy[j] >= 6 && cy[j - 1] < cy[j]) cand.push([j, rise]);
+                    }
+                    cand.sort(function (u, v) { return v[1] - u[1]; });
+                    var ev = [], gap = f * 0.5;
+                    cand.forEach(function (c) { for (var e = 0; e < ev.length; e++) if (Math.abs(ev[e] - c[0]) <= gap) return; ev.push(c[0]); });
+                    ev.sort(function (u, v) { return u - v; });
+                    var extra = [];
+                    for (i = 10; i < n - 3; i++) {
+                        var sl2 = S.slice(i - 10, i).sort(function (u, v) { return u - v; }), md = sl2[5];
+                        if (md && S[i] <= 0.75 * md && S[i + 1] <= 0.83 * md && snaps[i]) {
+                            var far = true;
+                            for (q = 0; q < ev.length; q++) if (Math.abs(ev[q] - i) < f * 0.45) { far = false; break; }
+                            for (q = 0; q < extra.length; q++) if (Math.abs(extra[q] - i) < f * 0.45) { far = false; break; }
+                            if (far) extra.push(i);
+                        }
+                    }
+                    var cuts = [];
                     for (i = 2; i < n - 2; i++) {
-                        var loc = df.slice(Math.max(1, i - 6), i - 1).concat(df.slice(i + 2, i + 7)).sort(function (a, b) { return a - b; });
+                        var loc = df.slice(Math.max(1, i - 6), i - 1).concat(df.slice(i + 2, i + 7)).sort(function (u, v) { return u - v; });
                         var base = (loc[loc.length >> 1] || 0) + 1;
-                        if (df[i] > 14 && df[i] > 4 * base && df[i + 1] < 0.5 * df[i] && i - cuts[cuts.length - 1] > f * 0.4) cuts.push(i);
+                        if (df[i] > 14 && df[i] > 4 * base && df[i + 1] < 0.5 * df[i]) cuts.push(i);
                     }
-                    cuts.push(n);
-                    var segs = [];
-                    for (i = 0; i < cuts.length - 1; i++) {
-                        var a = cuts[i], b = cuts[i + 1], best = 0, bj = -1, w = Math.max(3, Math.round(f / 30));
-                        for (j = a + w + 1; j < b - w; j++) {
-                            var pre = 0, post = 0, q;
-                            for (q = 1; q <= w; q++) { pre += cy[j - q]; post += cy[j + q - 1]; }
-                            pre /= w; post /= w;
-                            if (cy[j] >= 8 && post - pre > best) { best = post - pre; bj = j; }
-                        }
-                        var dash = null, rs = -1, rm = 0, cs = -1, cm = 0;
-                        var okRun = function (s0, e0) { return e0 - s0 <= Math.max(2, Math.round(f * 0.065)); };
-                        for (j = a + 1; j < b; j++) {
-                            if (ce[j] >= 15) { if (cs < 0) { cs = j; cm = 0; } if (ce[j] > cm) cm = ce[j]; }
-                            else if (cs >= 0) { if (cm > rm && okRun(cs, j)) { rm = cm; rs = cs; } cs = -1; }
-                        }
-                        if (cs >= 0 && cm > rm && okRun(cs, b)) { rm = cm; rs = cs; }
-                        if (rs >= 0 && rm >= 30) dash = rs / f;
-                        else if (bj >= 0 && best >= 5) { j = bj; while (j - 1 > a && cy[j - 1] >= 6 && cy[j - 1] < cy[j]) j--; dash = j / f; }
-                        else {
-                            var pk = -1, pv = 0;
-                            for (j = a + 2; j < b - 1; j++) if (cy[j] > pv) { pv = cy[j]; pk = j; }
-                            if (pv >= 8) { var th = Math.max(8, 0.3 * pv); j = pk; while (j - 1 > a && cy[j - 1] >= th) j--; if (j > a + 3) dash = j / f; }
-                        }
-                        segs.push({ a: a / f, b: b / f, dash: dash });
-                    }
+                    var all2 = ev.map(function (e) { return { i: e, on: true }; }).concat(extra.map(function (e) { return { i: e, on: false }; })).sort(function (u, v) { return u.i - v.i; });
+                    var segs = all2.map(function (o3, k2) {
+                        var e = o3.i, end = k2 + 1 < all2.length ? all2[k2 + 1].i - Math.round(f * 0.25) : n;
+                        for (var c = 0; c < cuts.length; c++) if (cuts[c] > e + f * 0.15) { end = Math.min(end, cuts[c]); break; }
+                        return { a: e / f, b: Math.max(e + 2, end) / f, dash: e / f, on: o3.on, img: snaps[e] || null };
+                    });
                     resolve({ fps: f, segs: segs });
                 });
+            });
+        }
+        function review(segs) {
+            return new Promise(function (resolve) {
+                var grid = $("vlRevGrid"); grid.innerHTML = "";
+                function count() { var n = segs.filter(function (x) { return x.on; }).length; $("vlRevOk").textContent = "Créer " + n + " clip" + (n > 1 ? "s" : ""); $("vlRevOk").disabled = !n; }
+                segs.forEach(function (sg) {
+                    var d = document.createElement("button"); d.className = "vl-rev-it" + (sg.on ? " on" : "");
+                    var cv = document.createElement("canvas"); cv.width = 96; cv.height = 54;
+                    if (sg.img) cv.getContext("2d").putImageData(new ImageData(sg.img, 96, 54), 0, 0);
+                    var t = document.createElement("span"); t.textContent = (Math.round(sg.dash * 100) / 100).toFixed(2) + " s";
+                    d.appendChild(cv); d.appendChild(t);
+                    d.onclick = function () { sg.on = !sg.on; d.classList.toggle("on", sg.on); count(); };
+                    grid.appendChild(d);
+                });
+                count();
+                $("vlReview").classList.remove("hidden");
+                function done(v) { $("vlReview").classList.add("hidden"); grid.innerHTML = ""; resolve(v); }
+                $("vlRevCancel").onclick = function () { done(null); };
+                $("vlRevOk").onclick = function () { done(segs.filter(function (x) { return x.on; })); };
             });
         }
         function splitCompil() {
@@ -2151,8 +2201,10 @@
                 var src = r.data[0];
                 status("Analyse de « " + src.name + " »… 0 %");
                 analyzeDash(src.path, function (pc) { status("Analyse de « " + src.name + " »… " + pc + " %"); }).then(function (res) {
-                    var found = res.segs.filter(function (s) { return s.dash !== null; });
-                    if (!found.length) { modal("Aucun dash trouvé dans cette vidéo.", { cancel: false }); status(""); return; }
+                    if (!res.segs.length) { modal("Aucun dash trouvé dans cette vidéo.", { cancel: false }); status(""); return; }
+                    status("");
+                    review(res.segs).then(function (found) {
+                    if (!found || !found.length) return;
                     var opts = [{ value: "", label: "— Sans couteau —" }].concat(data.cuts.map(function (k) { return { value: k.id, label: k.name + (k.cat ? "  (" + k.cat + ")" : "") }; }));
                     modal(found.length + " dash trouvés dans « " + src.name + " ».", { input: src.name, placeholder: "Nom des clips", select: opts, selectLabel: "Ranger dans", selected: openCut || "" }).then(function (v) {
                         if (!v) { status(""); return; }
@@ -2162,6 +2214,7 @@
                         });
                         save(); render(); status(found.length + " clips créés, chacun commence pile au dash.");
                         prebuild([data.clips[data.clips.length - 1]]);
+                    });
                     });
                 }, function (e) { status(""); modal("Analyse impossible : " + (e && e.message ? e.message : e), { cancel: false }); });
             });
