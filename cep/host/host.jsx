@@ -1,14 +1,8 @@
-// AuraScript \u2014 logique After Effects appel\u00e9e par le panneau HTML (CEP)
-// version: 3.8.7
 (function () {
     var SCRIPT_NAME = "AuraScript";
     var SETTINGS_SECTION = "AuraScript";
     var SETTINGS_KEY = "presets";
-    var presets = []; // [{ name, path }]
-
-    // =====================================================================
-    // Utilitaires
-    // =====================================================================
+    var presets = [];
 
     function getActiveComp() {
         var item = app.project ? app.project.activeItem : null;
@@ -27,7 +21,6 @@
         return layer.property("ADBE Text Properties").property("ADBE Text Document");
     }
 
-    // Met en MAJUSCULES ou en minuscules les calques texte s\u00e9lectionn\u00e9s (keyframes de texte comprises)
     function changeTextCase(comp, upper) {
         var sel = comp.selectedLayers, count = 0;
         function conv(td) {
@@ -51,10 +44,6 @@
         for (var i = 1; i <= comp.numLayers; i++) comp.layer(i).selected = false;
     }
 
-    // =====================================================================
-    // Presets .ffx (liste enregistr\u00e9e dans les pr\u00e9f\u00e9rences d'After Effects)
-    // =====================================================================
-
     function loadPresets() {
         presets = [];
         var arr = null;
@@ -66,7 +55,6 @@
             arr = null;
         }
         if (!(arr instanceof Array)) return;
-        // On ne garde que les presets .ffx (les anciens presets \u00ab style \u00bb sont ignor\u00e9s)
         for (var i = 0; i < arr.length; i++) {
             var p = arr[i];
             if (p && p.path && /\.ffx$/i.test(p.path)) {
@@ -79,8 +67,6 @@
         app.settings.saveSetting(SETTINGS_SECTION, SETTINGS_KEY, presets.toSource());
     }
 
-    // ---------- \u00c9tirement des images cl\u00e9s du preset sur la dur\u00e9e du calque ----------
-
     function propPath(prop) {
         var parts = [];
         var p = prop;
@@ -91,7 +77,6 @@
         return parts.join("/");
     }
 
-    // Appelle cb(prop) pour chaque propri\u00e9t\u00e9 animable (avec valeur) du calque
     function walkProps(group, cb) {
         for (var i = 1; i <= group.numProperties; i++) {
             var p = null;
@@ -107,7 +92,6 @@
         }
     }
 
-    // M\u00e9morise les images cl\u00e9s existantes : "chemin|temps"
     function snapshotKeys(layer) {
         var set = {};
         walkProps(layer, function (p) {
@@ -168,9 +152,8 @@
         }
     }
 
-    // \u00c9tire les images cl\u00e9s ajout\u00e9es par le preset pour couvrir [inPoint, outPoint]
     function stretchNewKeys(layer, before) {
-        var targets = []; // { prop, keys: [indices] }
+        var targets = [];
         var minT = null, maxT = null;
 
         walkProps(layer, function (p) {
@@ -206,7 +189,6 @@
         return targets.length;
     }
 
-    // Applique un preset .ffx \u00e0 un calque, cal\u00e9 et \u00e9tir\u00e9 sur la dur\u00e9e du calque
     function applyPresetToLayer(comp, preset, layer) {
         var f = new File(preset.path);
         if (!f.exists) throw new Error("Fichier de preset introuvable :\n" + preset.path);
@@ -214,7 +196,7 @@
         var before = snapshotKeys(layer);
         deselectAll(comp);
         layer.selected = true;
-        comp.time = layer.inPoint;   // les images cl\u00e9s du preset d\u00e9marrent au d\u00e9but du texte
+        comp.time = layer.inPoint;
         layer.applyPreset(f);
         stretchNewKeys(layer, before);
     }
@@ -227,12 +209,6 @@
         for (var j = 0; j < layers.length; j++) layers[j].selected = true;
     }
 
-    // =====================================================================
-    // Calque d'effet
-    // =====================================================================
-
-    // Lance une commande du menu Calque > Nouveau d'After Effects (le calque garde son nom par d\u00e9faut)
-    // et renvoie le nouveau calque s'il correspond \u00e0 ce qu'on attend
     function newLayerByCommand(comp, names, fallbackId, isWanted) {
         var ids = [];
         for (var i = 0; i < names.length; i++) {
@@ -249,7 +225,7 @@
                 var sel = comp.selectedLayers;
                 var lay = sel.length ? sel[0] : comp.layer(1);
                 if (isWanted(lay)) return lay;
-                try { lay.remove(); } catch (e3) {} // mauvaise commande : on annule
+                try { lay.remove(); } catch (e3) {}
             }
         }
         return null;
@@ -258,7 +234,6 @@
     function isAdjustment(l) { return l.adjustmentLayer === true; }
     function isNull(l) { return l.nullLayer === true; }
 
-    // Nom par d\u00e9faut de secours (si la commande d'After Effects n'est pas disponible)
     function nextDefaultName(comp, base) {
         var max = 0;
         var re = new RegExp("^" + base + " (\\d+)$");
@@ -269,8 +244,6 @@
         return base + " " + (max + 1);
     }
 
-    // kind : "adjust" (calque d'effets), "null" (objet nul) ou "text" (texte)
-    // Le nouveau calque a la m\u00eame dur\u00e9e que srcLayer et se place juste au-dessus
     function createSpanLayerFor(comp, srcLayer, kind) {
         var inP = srcLayer.inPoint;
         var outP = srcLayer.outPoint;
@@ -305,10 +278,6 @@
         return lay;
     }
 
-    // =====================================================================
-    // Alignement (grille 3 x 3)
-    // =====================================================================
-
     var ALIGN_LABELS = [
         ["Haut gauche", "Haut centre", "Haut droite"],
         ["Milieu gauche", "Centre", "Milieu droite"],
@@ -324,7 +293,6 @@
         return { sep: false, p: pos };
     }
 
-    // Rectangle du calque dans la composition (hors rotation)
     function layerRect(layer, t) {
         var r;
         if (layer instanceof TextLayer || layer instanceof ShapeLayer) {
@@ -332,7 +300,7 @@
         } else if (layer.source && layer.source.width) {
             r = { left: 0, top: 0, width: layer.source.width, height: layer.source.height };
         } else {
-            r = null; // cam\u00e9ra, lumi\u00e8re : on aligne leur point de position
+            r = null;
         }
         var tr = layer.property("ADBE Transform Group");
         var a = r ? tr.property("ADBE Anchor Point").valueAtTime(t, false) : [0, 0];
@@ -357,7 +325,6 @@
         };
     }
 
-    // D\u00e9cale la position (toute l'animation si la position a des images cl\u00e9s)
     function shiftProp(prop, delta) {
         var k, v;
         if (prop.numKeys > 0) {
@@ -387,10 +354,6 @@
         }
     }
 
-    // h : 0 gauche, 1 centre, 2 droite \u2014 v : 0 haut, 1 milieu, 2 bas
-    // ---------- Point d'ancrage au centre ----------
-
-    // D\u00e9cale une propri\u00e9t\u00e9 (position) de [dx, dy] \u00e0 toutes ses keyframes, ou sur sa valeur fixe
     function shiftPosBy(p, dx, dy, dimIndex) {
         function add(v) {
             if (dimIndex === 0) return v + dx;
@@ -406,7 +369,6 @@
         }
     }
 
-    // Met l'ancre au centre du contenu de chaque calque s\u00e9lectionn\u00e9, sans le d\u00e9placer \u00e0 l'\u00e9cran
     function centerAnchors(comp) {
         var sel = comp.selectedLayers, done = 0, skipped = 0;
         for (var i = 0; i < sel.length; i++) {
@@ -426,7 +388,6 @@
             var dax = nx - old[0], day = ny - old[1];
             if (Math.abs(dax) < 0.001 && Math.abs(day) < 0.001) { done++; continue; }
 
-            // compensation sur la position : d\u00e9calage d'ancre \u00d7 \u00e9chelle, tourn\u00e9 selon la rotation du calque
             var sc = tr.property("ADBE Scale").valueAtTime(t, false);
             var rotProp = tr.property("ADBE Rotate Z");
             var rot = rotProp ? rotProp.valueAtTime(t, false) : 0;
@@ -451,8 +412,6 @@
         return { done: done, skipped: skipped };
     }
 
-    // ---------- Precomp / D\u00e9precomp ----------
-
     function uniqueCompName(base) {
         var name = base, n = 1;
         for (;;) {
@@ -466,7 +425,6 @@
         }
     }
 
-    // Pr\u00e9-compose les calques s\u00e9lectionn\u00e9s (comme Calque > Pr\u00e9-composer, sans la fen\u00eatre)
     function precomposeSelected(comp) {
         var sel = comp.selectedLayers;
         if (!sel.length) return null;
@@ -515,7 +473,6 @@
         return set;
     }
 
-    // Retrouve le calque qui vient d'\u00eatre ajout\u00e9 (celui dont l'id n'existait pas avant)
     function findAddedLayer(comp, before) {
         for (var i = 1; i <= comp.numLayers; i++) {
             if (!before[comp.layer(i).id]) return comp.layer(i);
@@ -523,7 +480,6 @@
         return null;
     }
 
-    // Remet le contenu d'un precomp dans la composition, \u00e0 sa place
     function uncompose(comp, layer) {
         var src = layer.source;
         var off = layer.startTime;
@@ -537,7 +493,6 @@
             L.copyToComp(comp);
             var nl = findAddedLayer(comp, before);
             if (!nl) throw new Error("impossible de retrouver le calque copi\u00e9 \u00ab " + L.name + " \u00bb");
-            // on recalcule les temps depuis le calque d'origine (copyToComp ne les garde pas toujours)
             try { if (k !== 1) nl.stretch = L.stretch * k; } catch (eS2) {}
             nl.startTime = off + L.startTime * k;
             var a = off + L.inPoint * k, b = off + L.outPoint * k;
@@ -547,14 +502,12 @@
             map[L.index] = nl;
             created.push({ src: L, dst: nl });
         }
-        // parent\u00e9s internes au precomp
         for (var j = 0; j < created.length; j++) {
             try {
                 var par = created[j].src.parent;
                 if (par && map[par.index]) created[j].dst.setParentWithJump(map[par.index]);
             } catch (e) {}
         }
-        // le contenu ressort tel quel (aucune coupe)
         layer.remove();
         return created.length;
     }
@@ -571,16 +524,14 @@
             var parent = layer.parent;
             try {
                 if (wasLocked) layer.locked = false;
-                // Calque parent\u00e9 : on le d\u00e9tache le temps du calcul, puis on le rattache sans le faire bouger
                 if (parent) layer.setParentWithJump();
                 var r = layerRect(layer, t);
-                // (pas de conditions \u00ab ? : \u00bb imbriqu\u00e9es : After Effects les lit mal)
-                var tx = comp.width - r.width;                     // droite
-                if (h === 0) tx = 0;                               // gauche
-                else if (h === 1) tx = (comp.width - r.width) / 2; // centre
-                var ty = comp.height - r.height;                     // bas
-                if (v === 0) ty = 0;                                 // haut
-                else if (v === 1) ty = (comp.height - r.height) / 2; // milieu
+                var tx = comp.width - r.width;
+                if (h === 0) tx = 0;
+                else if (h === 1) tx = (comp.width - r.width) / 2;
+                var ty = comp.height - r.height;
+                if (v === 0) ty = 0;
+                else if (v === 1) ty = (comp.height - r.height) / 2;
                 moveLayerBy(layer, tx - r.left, ty - r.top);
                 moved++;
             } catch (e) {
@@ -592,12 +543,6 @@
         return { moved: moved, skipped: skipped };
     }
 
-
-    // =====================================================================
-    // Paroles
-    // =====================================================================
-
-    // Marqueurs : ceux du calque s\u00e9lectionn\u00e9 (ex. la musique) s'il en a, sinon ceux de la composition
     function getMarkers(comp) {
         var sel = comp.selectedLayers;
         var i, k, m, times = [];
@@ -616,7 +561,6 @@
         return null;
     }
 
-    // Centre le texte au milieu de l'image
     function centerTextLayer(layer, comp) {
         var r = layer.sourceRectAtTime(layer.inPoint, false);
         var tr = layer.property("ADBE Transform Group");
@@ -624,7 +568,6 @@
         tr.property("ADBE Position").setValue([comp.width / 2, comp.height / 2]);
     }
 
-    // Pose un marqueur par mot sur le calque de la musique
     function placeWordMarkers(layer, words, replace) {
         var mk = layer.property("ADBE Marker");
         if (replace) { while (mk.numKeys > 0) mk.removeKey(1); }
@@ -634,8 +577,8 @@
         var last = -1;
         for (var i = 0; i < words.length; i++) {
             var t = layer.startTime + words[i].t * k;
-            if (t < layer.inPoint - 0.05 || t >= layer.outPoint) continue; // seulement la partie gard\u00e9e
-            if (t <= last + 0.001) t = last + 0.01; // jamais deux marqueurs au m\u00eame moment
+            if (t < layer.inPoint - 0.05 || t >= layer.outPoint) continue;
+            if (t <= last + 0.001) t = last + 0.01;
             last = t;
             times.push(t);
             values.push(new MarkerValue(words[i].w));
@@ -648,7 +591,6 @@
     }
 
     function createLyrics(comp, rawText, fontSize, preset) {
-        // Chaque mot (s\u00e9par\u00e9 par un espace ou un retour \u00e0 la ligne) devient un texte
         var rawWords = String(rawText).split(/\s+/);
         var lines = [];
         for (var i = 0; i < rawWords.length; i++) {
@@ -697,15 +639,9 @@
         return msg;
     }
 
-    // =====================================================================
-    // COURBES : moteur, biblioth\u00e8que, import Flow, \u00e9diteur
-    // =====================================================================
-
     var CURVE_FILE = new File(Folder.userData.fsName + "/AuraScript/curves.json");
     var MY_LIB = "Mes courbes";
-    var curveLib = []; // [{ id, name, lib, keys: 2|3, segs: [[x1,y1,x2,y2], ...], mid: [t, v], end: v }]
-
-    // ---------- Petits outils ----------
+    var curveLib = [];
 
     function clampNum(v, a, b) {
         if (v < a) return a;
@@ -727,7 +663,6 @@
         return true;
     }
 
-    // Courbe \u00ab miroir \u00bb dans le temps (ease-out <-> ease-in) : c'est le reverse
     function mirrorBez(b) {
         return [1 - b[2], 1 - b[3], 1 - b[0], 1 - b[1]];
     }
@@ -746,7 +681,6 @@
         return { id: null, name: "", lib: MY_LIB, keys: 2, segs: [[0.33, 0, 0.2, 1]], mid: [0.5, 1], end: 0 };
     }
 
-    // Normalise une courbe venant d'un fichier (valeurs s\u00fbres)
     function sanitizeCurve(c) {
         var out = defaultCurve();
         out.id = c.id ? String(c.id) : newCurveId();
@@ -768,13 +702,10 @@
         return out;
     }
 
-    // \u00c9vite deux cl\u00e9s \u00e0 la m\u00eame valeur (la transition serait plate et impossible \u00e0 \u00e9diter)
     function fixThreeKeyValues(c) {
         if (Math.abs(c.mid[1]) < 0.05) c.mid[1] = (c.mid[1] < 0) ? -0.05 : 0.05;
         if (Math.abs(c.end - c.mid[1]) < 0.05) c.end = (c.end < c.mid[1]) ? c.mid[1] - 0.05 : c.mid[1] + 0.05;
     }
-
-    // ---------- JSON (sans d\u00e9pendance) ----------
 
     function toJSON(v, ind) {
         ind = ind || "";
@@ -797,7 +728,6 @@
         return "{\n" + out.join(",\n") + "\n" + ind + "}";
     }
 
-    // Lecture JSON s\u00fbre (v\u00e9rifie qu'il n'y a que des donn\u00e9es avant d'\u00e9valuer)
     function parseJSONSafe(text) {
         text = String(text);
         if (text.charCodeAt(0) === 0xFEFF) text = text.substring(1);
@@ -816,8 +746,6 @@
         if (s.charCodeAt(0) === 0xFEFF) s = s.substring(1);
         return s;
     }
-
-    // ---------- Biblioth\u00e8que (fichier curves.json) ----------
 
     function starterCurves() {
         return [
@@ -875,15 +803,12 @@
         return -1;
     }
 
-    // ---------- Import Flow (et formats proches) ----------
-
     function bezFromString(s) {
         var m = String(s).match(/(-?[\d.]+(?:e-?\d+)?)\s*,\s*(-?[\d.]+(?:e-?\d+)?)\s*,\s*(-?[\d.]+(?:e-?\d+)?)\s*,\s*(-?[\d.]+(?:e-?\d+)?)/i);
         if (!m) return null;
         return [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
     }
 
-    // Parcourt n'importe quelle structure et r\u00e9cup\u00e8re les courbes cubic-bezier qu'elle contient
     function extractCurves(node, out, nameHint, depth) {
         if (depth > 8 || node === null || node === undefined) return;
         var i, k, v;
@@ -916,12 +841,11 @@
         for (k in node) {
             if (!node.hasOwnProperty(k)) continue;
             var hint = null;
-            if (isNum4(node[k])) hint = k; // format { "nom": [x1, y1, x2, y2] }
+            if (isNum4(node[k])) hint = k;
             extractCurves(node[k], out, hint, depth + 1);
         }
     }
 
-    // Lit un texte (JSON Flow, ou texte avec des cubic-bezier) et renvoie [{name, v}]
     function curvesFromText(text) {
         var out = [];
         try {
@@ -930,7 +854,6 @@
             out = [];
         }
         if (out.length) return out;
-        // Conversion de secours : on cherche les cubic-bezier(...) ou [a, b, c, d] dans le texte
         var re = /(?:cubic-bezier\s*\(|\[)\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*[\)\]]/gi;
         var m;
         while ((m = re.exec(text)) !== null) out.push({ name: null, v: [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])] });
@@ -941,7 +864,6 @@
         return decodeURI(f.name).replace(/\.[^.]+$/, "");
     }
 
-    // Ajoute les courbes trouv\u00e9es dans la biblioth\u00e8que \u00ab Flow \u00b7 <nom> \u00bb (sans doublons)
     function importCurvesInto(found, libName) {
         var added = 0;
         for (var i = 0; i < found.length; i++) {
@@ -993,17 +915,13 @@
         return new Folder(Folder.userData.fsName + "/aescripts/flow/libraries");
     }
 
-    // ---------- Application sur les keyframes ----------
-
-    // Courbe \u00e0 utiliser pour la transition n\u00b0 i (entre la cl\u00e9 i et la cl\u00e9 i+1)
     function bezForSegment(curve, mode, i) {
-        var n = curve.segs.length; // 1 ou 2
+        var n = curve.segs.length;
         var reversed = false;
         var local = i % n;
         if (mode === "reverse") reversed = true;
         if (mode === "alternate") reversed = (Math.floor(i / n) % 2) === 1;
         if (!reversed) return curve.segs[local];
-        // reverse : on parcourt la courbe \u00e0 l'envers (ordre des transitions invers\u00e9 + miroir)
         return mirrorBez(curve.segs[n - 1 - local]);
     }
 
@@ -1031,7 +949,6 @@
         return Math.sqrt(s);
     }
 
-    // Convertit une transition cubic-bezier en easing After Effects entre les cl\u00e9s k1 et k2
     function applyBezToSegment(p, k1, k2, bez) {
         var t1 = p.keyTime(k1), t2 = p.keyTime(k2);
         var dt = t2 - t1;
@@ -1071,7 +988,6 @@
         return true;
     }
 
-    // D\u00e9place la cl\u00e9 du milieu d'un groupe de 3 cl\u00e9s au bon moment
     function moveMiddleKey(p, kA, kB, kC, tFrac) {
         var tA = p.keyTime(kA), tC = p.keyTime(kC);
         var newT = tA + tFrac * (tC - tA);
@@ -1097,15 +1013,11 @@
         }
     }
 
-    // ---------- Lecture d'une courbe depuis les keyframes (compatible Flow) ----------
-
-    // Valeur d'une cl\u00e9 sur la dimension choisie (dim = -1 : distance pour les propri\u00e9t\u00e9s spatiales)
     function keyDim(v, dim) {
         if (v instanceof Array) return v[dim < 0 ? 0 : dim];
         return v;
     }
 
-    // Transition entre k1 et k2 -> cubic-bezier [x1, y1, x2, y2] (l'inverse de applyBezToSegment)
     function readBezFromSegment(p, k1, k2, dim) {
         var dt = p.keyTime(k2) - p.keyTime(k1);
         var LIN = KeyframeInterpolationType.LINEAR;
@@ -1134,7 +1046,6 @@
         return [round4(clampNum(x1, 0, 1)), round4(clampNum(y1, -3, 4)), round4(clampNum(x2, 0, 1)), round4(clampNum(y2, -3, 4))];
     }
 
-    // Lit la courbe sur la 1re propri\u00e9t\u00e9 qui a au moins 2 keyframes s\u00e9lectionn\u00e9es
     function readCurveFromSelection(comp) {
         var props = comp.selectedProperties;
         for (var i = 0; i < props.length; i++) {
@@ -1146,7 +1057,6 @@
             for (var j = 0; j < sel.length; j++) keys.push(sel[j]);
             keys.sort(function (a, b) { return a - b; });
 
-            // dimension utilis\u00e9e : distance si spatial, sinon celle qui bouge le plus
             var dim = -1;
             if (!p.isSpatial) {
                 var v1 = p.keyValue(keys[0]), v2 = p.keyValue(keys[1]);
@@ -1192,7 +1102,6 @@
         return { error: "S\u00e9lectionne au moins 2 keyframes sur une propri\u00e9t\u00e9 (dans la timeline)." };
     }
 
-    // Applique la courbe \u00e0 toutes les keyframes s\u00e9lectionn\u00e9es de la composition
     function applyCurveToSelection(comp, curve, mode, placeMid) {
         var props = comp.selectedProperties;
         var res = { props: 0, segs: 0, skipped: 0 };
@@ -1219,10 +1128,6 @@
         return res;
     }
 
-    // =====================================================================
-    // API appel\u00e9e par le panneau HTML (r\u00e9ponses en JSON)
-    // =====================================================================
-
     function out(o) { return toJSON(o); }
     function ok(msg, data) { var o = { ok: true, msg: msg || "" }; if (data !== undefined) o.data = data; return out(o); }
     function fail(msg) { return out({ ok: false, msg: msg }); }
@@ -1240,9 +1145,6 @@
 
     var API = {};
 
-    // ---------- Miroir / Dupliquer / Solide ----------
-
-    // mode miroir : retourne horizontalement les calques selectionnes (echelle X inversee)
     function mirrorLayer(L) {
         var sc = L.property("ADBE Transform Group").property("ADBE Scale");
         if (!sc || sc.expressionEnabled) return false;
@@ -1284,8 +1186,6 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // solide : meme fonctionnement que Text / Adjustment layer (a la duree du calque selectionne),
-    // ou sur toute la composition si rien n'est selectionne
     API.solid = function (hexJson) {
         try {
             var comp = needComp();
@@ -1319,7 +1219,6 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // ---------- Coller une image (fichier prepare par le panneau) ----------
     function imagesFolder(name) {
         name = name || "AuraScript Images";
         var root = app.project.rootFolder;
@@ -1363,7 +1262,6 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // ---------- Onglet PRESETS ----------
     function lastKeyTime(group) {
         var m = -1;
         for (var i = 1; i <= group.numProperties; i++) {
@@ -1396,8 +1294,6 @@
         return ok("", f ? f.fsName : "");
     };
 
-    // calque(s) selectionne(s) : preset applique dessus ; rien de selectionne : nouveau calque d'effet
-    // a la taille de la compo, qui commence a la tete de lecture et dure le temps de l'animation du preset
     API.fxApply = function (pathJson) {
         try {
             var comp = needComp();
@@ -1443,7 +1339,6 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // ---------- Extraire l'audio (video TikTok ou autre) ----------
     function findCompById(id) {
         for (var i = 1; i <= app.project.numItems; i++) { var it = app.project.item(i); if (it instanceof CompItem && it.id === id) return it; }
         return null;
@@ -1464,7 +1359,6 @@
         } catch (e) { return fail(e.message); }
     };
 
-    // ajoute le fichier audio extrait juste sous la video, cale au meme endroit, et coupe le son de la video
     API.placeAudio = function (compId, index, audioJson) {
         try {
             var comp = findCompById(compId);
@@ -1490,7 +1384,6 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // sans ffmpeg : copie du calque en audio seul
     API.splitAudio = function () {
         try {
             var comp = needComp();
@@ -1515,8 +1408,6 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // ---------- Accelerer x2 / Ralentir x2 ----------
-    // change la vitesse des calques selectionnes en gardant leur debut au meme endroit dans la timeline
     API.speed = function (factor) {
         try {
             var comp = needComp();
@@ -1550,15 +1441,12 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // ---------- image de fond du panneau ----------
     API.bgPickImage = function () {
         var filter = isWindows() ? "Images:*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp" : function (f) { return (f instanceof Folder) || /\.(png|jpe?g|gif|bmp|webp)$/i.test(f.name); };
         var f = File.openDialog("Choisis une image de fond", filter, false);
         return ok("", f ? f.fsName : "");
     };
 
-    // ---------- Ajuster / Remplir la compo ----------
-    // fit : toute l'image visible (bandes possibles) ; fill : remplit tout l'ecran (bords coupes)
     API.fitLayers = function (modeJson) {
         try {
             var comp = needComp();
@@ -1600,7 +1488,6 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // ---------- Texte avec style : Biseautage et estampage + Incrustation en degrade ----------
     function styleCmdIds(names, fallback) {
         var ids = [];
         for (var i = 0; i < names.length; i++) { try { var id = app.findMenuCommandId(names[i]); if (id && ids.join(",").indexOf(String(id)) < 0) ids.push(id); } catch (e) {} }
@@ -1614,7 +1501,6 @@
         var g = styleGroup(layer, match);
         try { return !!(g && g.enabled && layer.property("ADBE Layer Styles").enabled); } catch (e) { return false; }
     }
-    // ajoute un style de calque (via le menu Calque > Styles de calque) s'il n'est pas deja present
     function addLayerStyle(comp, layer, match, names, fallback) {
         if (styleOn(layer, match)) return true;
         deselectAll(comp); layer.selected = true;
@@ -1657,7 +1543,7 @@
                         okB++;
                         setStyleProp(L, "bevelEmboss/enabled", "bevelEmboss/blur", size);
                     }
-                    try { L.blendingMode = BlendingMode.OVERLAY; okG++; } catch (eM) {}   // mode de fusion Incrustation
+                    try { L.blendingMode = BlendingMode.OVERLAY; okG++; } catch (eM) {}
                 }
                 deselectAll(comp);
                 for (i = 0; i < texts.length; i++) texts[i].selected = true;
@@ -1670,8 +1556,6 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // ---------- EDGE DETECT TEXT ----------
-    // TON preset .ffx directement sur la video -> visible seulement a travers un texte (cache)
     var EDGE_MATTES = { alpha: "ALPHA", alphaInv: "ALPHA_INVERTED", luma: "LUMA", lumaInv: "LUMA_INVERTED" };
     function edgeMakeText(comp, txt, widthPct, above) {
         var T = comp.layers.addText(txt);
@@ -1698,7 +1582,6 @@
         for (i = 1; i <= comp.numLayers; i++) { try { if (comp.layer(i).id === n) return comp.layer(i); } catch (e) {} }
         return null;
     }
-    // liste des calques de la compo active (pour les listes "Video" et "Cache" du panneau)
     API.edgeLayers = function () {
         try {
             var comp = app.project.activeItem;
@@ -1748,11 +1631,11 @@
                 var made = [];
                 for (i = 0; i < vids.length; i++) {
                     var V = vids[i];
-                    var E = V;   // le preset va directement sur la video (pas de copie)
+                    var E = V;
                     deselectAll(comp); E.selected = true; comp.time = t;
                     E.applyPreset(ffx);
                     var T = M;
-                    if (!T) { made.push(E); continue; }   // "Pas de cache" : seulement le preset
+                    if (!T) { made.push(E); continue; }
                     if (typeof E.setTrackMatte === "function") {
                         E.setTrackMatte(T, mt);
                     } else {
@@ -1766,7 +1649,7 @@
                 deselectAll(comp);
                 for (i = 0; i < made.length; i++) made[i].selected = true;
                 var pc = null;
-                if (o.precomp) {   // case "Precomposer juste apres" cochee
+                if (o.precomp) {
                     try { pc = precomposeSelected(comp); if (pc) pc.name = uniqueCompName("EDGE - " + (label || vids[0].name)); } catch (eC) { pc = null; }
                 }
                 var m = "\u00ab " + (o.name || "Edge") + " \u00bb appliqu\u00e9 sur \u00ab " + vids[0].name + " \u00bb" + (vids.length > 1 ? " (+" + (vids.length - 1) + ")" : "") +
@@ -1776,7 +1659,6 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // Biseautage et estampage sur les calques selectionnes (onglet Outils)
     API.bevelSelected = function (sizeArg) {
         try {
             var comp = needComp();
@@ -1800,14 +1682,12 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // ---------- Lecture fluide : all\u00e8ge la pr\u00e9visualisation de la compo active (r\u00e9versible) ----------
     API.fastPreview = function () {
         try {
             var comp = needComp();
             var key = "fp_" + comp.id, saved = null;
             try { if (app.settings.haveSetting("AuraScript", key)) saved = app.settings.getSetting("AuraScript", key); } catch (e0) {}
             if (saved) {
-                // retour aux r\u00e9glages d'avant
                 var o = null; try { o = eval("(" + saved + ")"); } catch (e1) {}
                 if (o) {
                     try { comp.resolutionFactor = o.res; } catch (e2) {}
@@ -1821,7 +1701,7 @@
             var prev = { res: [comp.resolutionFactor[0], comp.resolutionFactor[1]], mb: comp.motionBlur, fb: comp.frameBlending, d3: false };
             try { prev.d3 = comp.draft3d; } catch (e7) {}
             app.settings.saveSetting("AuraScript", key, "{res:[" + prev.res[0] + "," + prev.res[1] + "],mb:" + prev.mb + ",fb:" + prev.fb + ",d3:" + prev.d3 + "}");
-            var f = comp.width >= 2500 ? 4 : 2;   // demi (ou quart si la compo est en 1440p/4K)
+            var f = comp.width >= 2500 ? 4 : 2;
             comp.resolutionFactor = [f, f];
             comp.motionBlur = false;
             comp.frameBlending = false;
@@ -1837,7 +1717,6 @@
         } catch (e) { return ok("", { on: false }); }
     };
 
-    // ---------- Vider la RAM : lib\u00e8re le cache d'images d'After Effects (comme \u00c9dition > Purger) ----------
     API.purgeRam = function () {
         try {
             try { app.purge(PurgeTarget.IMAGE_CACHES); } catch (e1) {}
@@ -1847,9 +1726,6 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // =====================================================================
-    // VALO : banque de clips + time remap avec la courbe choisie + pose sur les marqueurs de synchro
-    // =====================================================================
     var VALO_TAG = "AURAVALO";
     API.valoPick = function () {
         var filter = isWindows() ? "Vid\u00e9os:*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v,Tous les fichiers:*.*" : function (f) { return (f instanceof Folder) || /\.(mp4|mov|mkv|avi|webm|m4v)$/i.test(f.name); };
@@ -1860,7 +1736,6 @@
         for (var i = 0; i < files.length; i++) out.push({ path: files[i].fsName, name: decodeURI(files[i].name).replace(/\.[^.]+$/, "") });
         return ok("", out);
     };
-    // in / out du calque s\u00e9lectionn\u00e9 (en secondes dans le clip source)
     API.valoReadLayer = function () {
         try {
             var comp = needComp(), L = comp.selectedLayers[0];
@@ -1885,17 +1760,15 @@
         } catch (e2) {}
         return item;
     }
-    // applique la courbe aux keyframes de time remap d'un calque
     function valoCurveOnLayer(L, curve) {
         if (!L.timeRemapEnabled) return 0;
         var p = L.property("ADBE Time Remapping"), n = p.numKeys;
         if (n < 2) return 0;
-        if (curve.keys === 3 && n === 3 && L.comment === VALO_TAG) moveMiddleKey(p, 1, 2, 3, midTimeFor(curve, "normal", 0));   // pas pour les points places a la main
+        if (curve.keys === 3 && n === 3 && L.comment === VALO_TAG) moveMiddleKey(p, 1, 2, 3, midTimeFor(curve, "normal", 0));
         var segs = 0;
         for (var s = 1; s < p.numKeys; s++) if (applyBezToSegment(p, s, s + 1, bezForSegment(curve, "normal", s - 1))) segs++;
         return segs;
     }
-    // marqueurs de synchro : ceux de la compo + ceux des calques audio
     function valoMarkers(comp) {
         var ts = [], i, k;
         try { var cm = comp.markerProperty; for (k = 1; k <= cm.numKeys; k++) ts.push(cm.keyTime(k)); } catch (e) {}
@@ -1916,13 +1789,11 @@
             var item = valoFootage(String(o.path || ""));
             if (!item) return fail("Fichier introuvable : " + o.path);
             var marks = valoMarkers(comp), used = [];
-            // un marqueur est pris si un clip video y commence deja (pose par l'extension ou a la main)
             for (i = 1; i <= comp.numLayers; i++) {
                 var Ly = comp.layer(i), isV = false;
                 try { isV = String(Ly.comment).indexOf(VALO_TAG) === 0 || (Ly.hasVideo && Ly.source && (Ly.source instanceof FootageItem) && !Ly.source.mainSource.isStill && !(Ly.source.mainSource instanceof SolidSource) && !Ly.adjustmentLayer); } catch (eV) {}
                 if (isV) used.push([Ly.inPoint, Ly.outPoint]);
             }
-            // pris si un clip commence dessus OU le recouvre (meme s'il deborde d'avant)
             function isUsed(t) { for (var u = 0; u < used.length; u++) if (t > used[u][0] - fd / 2 && t < used[u][1] - fd / 2) return true; return false; }
             var t = null, next = null, mi;
             for (mi = 0; mi < marks.length; mi++) if (!isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
@@ -1946,15 +1817,12 @@
                     L.timeRemapEnabled = true;
                     var p = L.property("ADBE Time Remapping");
                     var setT = [];
-                    var sv = function (tt, vv) { p.setValueAtTime(tt, vv); setT.push(tt); };   // temps des cles qu'on pose : toutes les autres (celles creees par AE) sont retirees apres
+                    var sv = function (tt, vv) { p.setValueAtTime(tt, vv); setT.push(tt); };
                     var c = o.curve ? sanitizeCurve(o.curve) : null;
                     var hit = parseFloat(o.hit), pts = [];
                     if (o.points instanceof Array) for (var q = 0; q < o.points.length; q++) { var pv = parseFloat(o.points[q]); if (pv >= 0 && pv <= srcLen) pts.push(pv); }
-                    // ordre conserve : un point plus tot dans le clip = reverse
                     if (pts.length >= 2) {
-                        // points places a la main : repartis sur la duree, la courbe s'applique entre chaque point
                         L.comment = VALO_TAG + ":P";
-                        // 3 points ou + : l'avant-derniere cle se place N images avant la fin du clip, la derniere (reverse) a la fin
                         var eo = parseFloat(o.endOff), tEnd = t + D, nP = pts.length;
                         var tPen = (eo >= 0 && nP >= 3) ? Math.max(t + fd * (nP - 2), tEnd - Math.max(1, eo) * fd) : null;
                         for (q = 0; q < nP; q++) sv(tPen === null ? t + D * q / (nP - 1) : (q === nP - 1 ? tEnd : t + (tPen - t) * q / (nP - 2)), pts[q]);
@@ -1968,7 +1836,6 @@
                     } else {
                         sv(t, a); sv(t + D, b);
                     }
-                    // enleve toutes les cles qui ne sont pas les notres (ex : la cle de fin creee par AE a l'activation)
                     for (var kk = p.numKeys; kk >= 1 && p.numKeys > 2; kk--) {
                         var kt = p.keyTime(kk), mine = false;
                         for (var w = 0; w < setT.length; w++) if (Math.abs(kt - setT[w]) < fd / 2) mine = true;
@@ -1985,7 +1852,6 @@
             });
         } catch (e) { return fail("Erreur : " + e.message); }
     };
-    // nouvelle courbe choisie : tous les clips Valo de la compo (et les calques s\u00e9lectionn\u00e9s en time remap) l'adoptent
     API.valoApplyCurve = function (curveJson) {
         try {
             var comp = app.project.activeItem;
@@ -2080,7 +1946,6 @@
         } catch (e) { return fail("Erreur : " + e.message); }
     };
 
-    // ---------- Presets .ffx ----------
     API.presetsList = function () {
         loadPresets();
         var names = [];
@@ -2146,7 +2011,6 @@
         } catch (e) { return fail(e.message); }
     };
 
-    // ---------- Musique s\u00e9lectionn\u00e9e (pour la d\u00e9tection des paroles) ----------
     API.audioLayer = function () {
         try {
             var comp = needComp();
@@ -2193,7 +2057,6 @@
         return ok("", r === null ? null : String(r));
     };
 
-    // ---------- Courbes ----------
     API.curvesList = function () { loadCurveLib(); return ok("", curveLib); };
 
     API.curveSave = function (curveJson) {
