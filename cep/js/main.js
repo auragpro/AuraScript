@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.7.2";
+    var VERSION = "3.7.3";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1728,7 +1728,7 @@
         function thumb(cv, c, sel) {
             var f = fitCanvas(cv); f.g.clearRect(0, 0, f.w, f.h);
             if (c) drawCurve(f.g, c, mapper(f.w, f.h, 5), sel ? "#111" : "#e8e8e8", 1.4, true, sel ? "#777" : "#555");
-            else { var m = mapper(f.w, f.h, 5); f.g.strokeStyle = sel ? "#111" : "#e8e8e8"; f.g.lineWidth = 1.4; f.g.beginPath(); var a = m(0, 0), b = m(1, 1); f.g.moveTo(a[0], a[1]); f.g.lineTo(b[0], b[1]); f.g.stroke(); }
+            else { var m = mapper(f.w, f.h, 5); f.g.strokeStyle = sel ? "#111" : "#e8e8e8"; f.g.lineWidth = 1.4; f.g.beginPath(); f.g.moveTo(m.x(0), m.y(0)); f.g.lineTo(m.x(1), m.y(1)); f.g.stroke(); }
         }
         function showCurrent() {
             var c = curCurve();
