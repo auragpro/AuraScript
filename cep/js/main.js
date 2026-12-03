@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.7.5";
+    var VERSION = "3.7.6";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1819,7 +1819,10 @@
             b.title = c.name + "\n" + (c.tags.join(", ") || "sans catégorie") + "\n" + (ready ? "Prêt : clic = poser entre les marqueurs" : "Clic : placer les points du time remap") + "\nDouble clic : modifier";
             var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = c.name;
             var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = (ready ? "● prêt · " + c.points.length + " pts" : (c.remap ? "○ points à placer" : "sans time remap")) + (c.tags.length ? " · " + c.tags.join(" · ") : "");
-            b.appendChild(nm); b.appendChild(sub);
+            var th = document.createElement("div"); th.className = "vl-th";
+            var dot = document.createElement("span"); dot.className = "vl-dot" + (ready ? " ok" : ""); th.appendChild(dot);
+            b.appendChild(th); b.appendChild(nm); b.appendChild(sub);
+            thumbFor(c, function (src) { var im = new Image(); im.onload = function () { th.insertBefore(im, dot); }; im.src = src; });
             b.addEventListener("click", function () {
                 if (clipDel) { if (picked[c.id]) delete picked[c.id]; else picked[c.id] = true; b.classList.toggle("picked", !!picked[c.id]); updDel(); return; }
                 clearTimeout(clickT);
@@ -1873,6 +1876,29 @@
                 box.appendChild(gl);
             }
             if (!groups.length && !loose.length) box.innerHTML = '<div class="fx-empty">Aucun couteau ne correspond à « ' + query.replace(/</g, "") + ' ».</div>';
+        }
+
+        // ---- miniatures : une image du clip (ffmpeg, en cache, une à la fois) ----
+        var thQ = [], thBusy = false, thMem = {};
+        function thumbFor(c, cb) {
+            if (thMem[c.path]) { cb(thMem[c.path]); return; }
+            thQ.push({ c: c, cb: cb }); thNext();
+        }
+        function thNext() {
+            if (thBusy || !thQ.length) return;
+            var j = thQ.shift(), c = j.c;
+            if (thMem[c.path]) { j.cb(thMem[c.path]); thNext(); return; }
+            var ff = (fs && cp) ? ffmpeg() : null, st;
+            try { st = fs.statSync(c.path); } catch (e) { st = null; }
+            if (!ff || !st) { thNext(); return; }
+            var key = nodeRequire("crypto").createHash("sha1").update(c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16);
+            var dir = path.join(ROOT, "thumbs"), out = path.join(dir, key + ".jpg");
+            function done(okk) { thBusy = false; if (okk) { thMem[c.path] = furl(out) + "?" + key; j.cb(thMem[c.path]); } setTimeout(thNext, 30); }
+            if (fs.existsSync(out)) { done(true); return; }
+            thBusy = true;
+            try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
+            function grab(ss) { return run(ff, ["-hide_banner", "-y", "-ss", ss, "-i", c.path, "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "5", out]); }
+            grab("1").then(function (r) { return (r.code === 0 && fs.existsSync(out)) ? r : grab("0"); }).then(function (r) { done(r.code === 0 && fs.existsSync(out)); });
         }
 
         // ---- suppression de clips (poubelle) ----
