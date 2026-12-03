@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.8.4";
+    var VERSION = "3.8.5";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -78,8 +78,17 @@
         return new Promise(function (resolve) {
             $("modalText").textContent = text;
             var inp = $("modalInput");
-            if (opts.input !== undefined) { inp.classList.remove("hidden"); inp.value = opts.input || ""; }
+            if (opts.input !== undefined) { inp.classList.remove("hidden"); inp.value = opts.input || ""; inp.placeholder = opts.placeholder || ""; }
             else inp.classList.add("hidden");
+            var sel = $("modalSelect"), hasSel = !!opts.select;   // liste déroulante optionnelle : résultat { text, sel }
+            $("modalSelRow").classList.toggle("hidden", !hasSel);
+            if (hasSel) {
+                $("modalSelLabel").textContent = opts.selectLabel || "";
+                sel.innerHTML = "";
+                opts.select.forEach(function (o) { var e = document.createElement("option"); e.value = o.value; e.textContent = o.label; sel.appendChild(e); });
+                sel.value = opts.selected || (opts.select[0] ? opts.select[0].value : "");
+            }
+            function val() { return hasSel ? { text: inp.value, sel: sel.value } : inp.value; }
             $("modalCancel").classList.toggle("hidden", opts.cancel === false);
             $("modal").classList.remove("hidden");
             if (opts.input !== undefined) setTimeout(function () { inp.focus(); inp.select(); }, 30);
@@ -89,9 +98,9 @@
                 inp.onkeydown = null;
                 resolve(v);
             }
-            $("modalOk").onclick = function () { done(opts.input !== undefined ? inp.value : true); };
+            $("modalOk").onclick = function () { done(opts.input !== undefined ? val() : true); };
             $("modalCancel").onclick = function () { done(null); };
-            inp.onkeydown = function (e) { if (e.key === "Enter") done(inp.value); if (e.key === "Escape") done(null); };
+            inp.onkeydown = function (e) { if (e.key === "Enter") done(val()); if (e.key === "Escape") done(null); };
         });
     }
 
@@ -2063,6 +2072,16 @@
             s.value = sel && cutName(sel) ? sel : "";
         }
         function curCat() { return filter !== "TOUT" ? filter : null; }
+        // fenêtre « Nouveau » : le nom + la liste des catégories où le ranger
+        function askCut(name) {
+            var opts = [{ value: "", label: "— Aucune catégorie —" }].concat(CATS.map(function (c) { return { value: c, label: c }; }));
+            return modal("Nouveau couteau", { input: name, placeholder: "Nom (ex : Mystbloom)", select: opts, selectLabel: "Ranger dans", selected: curCat() || "" }).then(function (r) {
+                if (!r) return null;
+                var cat = r.sel || null, id = newCut(r.text, cat);
+                if (id && cat && filter !== cat && filter !== "TOUT") filter = cat;
+                return id ? { id: id, cat: cat } : null;
+            });
+        }
         function cutObj(id) { for (var i = 0; i < data.cuts.length; i++) if (data.cuts[i].id === id) return data.cuts[i]; return null; }
         function newCut(name, cat) {
             name = String(name || "").replace(/^\s+|\s+$/g, ""); if (!name) return null;
@@ -2145,8 +2164,7 @@
             $("vlSearch").addEventListener("input", function () { openCut = null; query = this.value.replace(/^\s+|\s+$/g, ""); $("vlSearchClr").classList.toggle("hidden", !this.value); render(); });
             $("vlSearchClr").onclick = function () { $("vlSearch").value = ""; query = ""; this.classList.add("hidden"); render(); $("vlSearch").focus(); };
             $("vlNewCut").onclick = function () {
-                var cat = curCat();
-                modal(cat ? "Nouveau couteau dans « " + cat + " » :" : "Nouveau couteau (choisis d'abord une catégorie pour l'y ranger) :", { input: query || "" }).then(function (v) { if (newCut(v, cat)) { render(); status("Couteau créé" + (cat ? " dans « " + cat + " »" : "") + ". Ouvre-le et glisse tes clips dedans."); } });
+                askCut(query || "").then(function (r) { if (r && r.id) { render(); status("Couteau créé" + (r.cat ? " dans « " + r.cat + " »" : "") + ". Ouvre-le et glisse tes clips dedans."); } });
             };
             $("vlTrash").onclick = function () { setClipDel(!clipDel); };
             $("vlDelCancel").onclick = function () { setClipDel(false); };
@@ -2160,8 +2178,7 @@
             $("vlCut").onchange = function () {
                 if (this.value !== "__new") return;
                 var s = this;
-                var cat = curCat();
-                modal(cat ? "Nouveau couteau dans « " + cat + " » :" : "Nom du nouveau couteau :", { input: "" }).then(function (v) { var id = newCut(v, cat); fillCutSelect(id); if (id) render(); s.value = id || ""; });
+                askCut("").then(function (r) { var id = r && r.id; fillCutSelect(id); if (id) render(); s.value = id || ""; });
             };
             var zone = $("vlCard");
             zone.addEventListener("dragover", function (e) { e.preventDefault(); zone.classList.add("drop"); });
