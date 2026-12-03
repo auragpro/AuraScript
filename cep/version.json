@@ -1,5 +1,5 @@
 {
-  "version": "3.8.8",
+  "version": "3.8.9",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,6 +9,7 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "CLIPS : changer de catégorie ferme le couteau ouvert"
+    "Indications et commentaires retirés",
+    "Optimisations : recherche plus légère, miniatures et aperçus qui prennent moins de processeur"
   ]
 }
