@@ -280,26 +280,34 @@
 
       <div class="card" id="vlCard">
       <div class="section-title">Clips<span class="grow"></span>
+        <button class="btn ed-hbtn fx-trash" id="vlTrash" title="Supprimer des clips ou des couteaux"><svg viewBox="0 0 16 16" width="12" height="12"><path fill="currentColor" d="M6 1.5h4l.5 1H14v1.5H2V2.5h3.5zM3.2 5h9.6l-.7 9.1c-.05.8-.7 1.4-1.5 1.4H5.4c-.8 0-1.45-.6-1.5-1.4z"/></svg></button>
         <button class="btn primary ed-hbtn ed-plus" id="vlImport" title="Importer des clips (tu peux aussi les glisser ici)">+</button>
+      </div>
+      <div class="row center">
+        <div class="search grow"><input id="vlSearch" type="text" placeholder="Rechercher un couteau…" spellcheck="false" autocomplete="off"><button class="search-clear hidden" id="vlSearchClr" title="Effacer">×</button></div>
+        <button class="btn" id="vlNewCut" title="Créer un couteau (un groupe de clips du même cut)">+ Couteau</button>
       </div>
       <div class="ed-chips vl-filters" id="vlFilters"></div>
       <div class="muted small-text">Clic : pose le clip sur le prochain marqueur libre · Double clic : modifier · Glisse tes vidéos ici pour les ajouter</div>
-      <div class="ed-grid" id="vlList"></div>
+      <div id="vlDelBar" class="fx-delbar hidden"><span id="vlDelInfo">Clique sur les clips à supprimer</span><button class="btn small danger" id="vlDelOk" disabled>Supprimer</button><button class="btn small" id="vlDelCancel">Annuler</button></div>
+      <div id="vlList" class="vl-list"></div>
       </div>
 
       <div id="vlDlg" class="modal hidden">
-        <div class="modal-box vl-dlg">
+        <div class="modal-box vl-dlg" tabindex="-1">
           <div class="ed-form-title" id="vlDlgTitle">Clip</div>
           <div class="ed-field" id="vlNameRow"><label for="vlName">Nom</label><input id="vlName" type="text" spellcheck="false" autocomplete="off"></div>
           <label class="th-check"><input type="checkbox" id="vlRemap" checked> Time Remap (avec la courbe choisie)</label>
           <div id="vlRemapBox" class="col" style="gap:6px">
             <video id="vlVid" class="vl-vid" muted preload="metadata"></video>
-            <div class="row center"><input type="range" id="vlSeek" min="0" max="1000" value="0" class="grow"><button class="btn small" id="vlPlay">▶</button></div>
-            <div class="muted small-text" id="vlTime">0.00 s / 0.00 s</div>
+            <input type="range" id="vlSeek" min="0" max="1000" value="0">
+            <div class="row center"><button class="btn small" id="vlPrev" title="Image précédente (←)">◀|</button><button class="btn small" id="vlPlay" title="Lecture / pause (espace)">▶</button><button class="btn small" id="vlNext" title="Image suivante (→)">|▶</button><span class="muted small-text grow" id="vlTime">0.00 s / 0.00 s</span></div>
+            <div class="muted small-text" id="vlProxy"></div>
             <div class="row"><button class="btn primary grow" id="vlAddPt" title="Ajoute un point du time remap à l'image affichée">+ Point ici</button><button class="btn grow" id="vlUndoPt" title="Supprime le dernier point ajouté">↶ Retirer le dernier</button></div>
             <div class="ed-chips" id="vlPts"></div>
             <canvas id="vlGraph" class="vl-graph"></canvas>
           </div>
+          <div class="ed-field"><label for="vlCut">Couteau</label><select id="vlCut"></select></div>
           <div class="ed-field"><label>Catégories (cumulables)</label><div class="ed-chips" id="vlTags"></div></div>
           <div class="row">
             <button class="btn danger" id="vlDel">Supprimer</button>
