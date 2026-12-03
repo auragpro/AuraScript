@@ -1,5 +1,5 @@
 {
-  "version": "4.0.3",
+  "version": "4.0.4",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,6 +9,6 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "CLIPS : catégories et couteaux rangés par ordre alphabétique (et les chiffres dans l'ordre)"
+    "CLIPS : glisse les catégories pour les ranger dans l'ordre que tu veux"
   ]
 }
