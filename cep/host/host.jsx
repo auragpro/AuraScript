@@ -1772,7 +1772,7 @@
     function valoMarkers(comp) {
         var ts = [], i, k;
         try { var cm = comp.markerProperty; for (k = 1; k <= cm.numKeys; k++) ts.push(cm.keyTime(k)); } catch (e) {}
-        for (i = 1; i <= comp.numLayers; i++) {
+        if (ts.length < 2) for (i = 1; i <= comp.numLayers; i++) {
             var L = comp.layer(i);
             try {
                 if (L.hasAudio && !L.hasVideo) { var mp = L.property("ADBE Marker"); for (k = 1; k <= mp.numKeys; k++) ts.push(mp.keyTime(k)); }
@@ -1794,7 +1794,7 @@
                 try { isV = String(Ly.comment).indexOf(VALO_TAG) === 0 || (Ly.hasVideo && Ly.source && (Ly.source instanceof FootageItem) && !Ly.source.mainSource.isStill && !(Ly.source.mainSource instanceof SolidSource) && !Ly.adjustmentLayer); } catch (eV) {}
                 if (isV) used.push([Ly.inPoint, Ly.outPoint]);
             }
-            function isUsed(t) { for (var u = 0; u < used.length; u++) if (t > used[u][0] - fd / 2 && t < used[u][1] - fd / 2) return true; return false; }
+            function isUsed(t) { for (var u = 0; u < used.length; u++) if (t >= used[u][0] - fd && t < used[u][1] - fd / 2) return true; return false; }
             var t = null, next = null, mi;
             for (mi = 0; mi < marks.length; mi++) if (!isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
             var onMarker = t !== null;
