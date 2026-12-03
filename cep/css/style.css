@@ -711,3 +711,14 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .vl-item .sub { display: block; padding: 1px 8px 7px; font-size: 10px; opacity: .55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vl-item.picked .vl-th { outline: 2px solid #b9443a; outline-offset: -2px; }
 .vl-cut-head { margin-top: 4px; }
+/* 3.7.7 : couteaux en cartes + dernier point auto */
+.vl-count { position: absolute; top: 6px; right: 6px; min-width: 18px; padding: 1px 6px; border-radius: 9px; background: rgba(0,0,0,.65); color: #fff; font-size: 10px; font-weight: 700; text-align: center; }
+.vl-cutcard.deletable { border-color: #b9443a !important; }
+.vl-cutcard.deletable .sub { color: #e0786e; opacity: 1; }
+.vl-open-head { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; }
+.vl-open-head .t { flex: 1; font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vl-open-head .count { opacity: .55; font-size: 11px; }
+.vl-endrow { gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.vl-chk { display: flex; align-items: center; gap: 5px; font-size: 11px; }
+.vl-num { width: 52px; }
+.ed-chip.vl-auto { opacity: .75; border-style: dashed; cursor: default; }
