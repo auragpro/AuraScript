@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.9.8";
+    var VERSION = "3.9.9";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1753,7 +1753,7 @@
         function clipTile(c) {
             var ready = c.remap && clipPts(c).length >= needPts();
             var b = document.createElement("button");
-            b.className = "btn ed-item vl-item" + (ready ? " ready" : "") + (clipDel && picked[c.id] ? " picked" : "");
+            b.className = "btn ed-item vl-item" + (ready ? " ready" : "") + (clipDel && picked[c.id] ? " picked" : "") + (isUsed(c) ? " used" : "");
             b.title = c.name + "\n" + (c.tags.join(", ") || "sans catégorie") + "\n" + (ready ? "Prêt : clic = poser entre les marqueurs" : "Clic : placer les points du time remap") + "\nDouble clic : modifier";
             var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = c.name;
             var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = (ready ? "● prêt · " + clipPts(c).length + " pt" + (clipPts(c).length > 1 ? "s" : "") : (c.remap ? "○ points à placer" : "sans time remap")) + (c.tags.length ? " · " + c.tags.join(" · ") : "");
@@ -1859,9 +1859,26 @@
             updDel(); render();
         }
 
+        var used = [], usedT = 0;
+        function norm(p) { return String(p || "").replace(/\//g, "\\").toLowerCase(); }
+        function isUsed(c) {
+            var p = norm(c.path);
+            for (var i = 0; i < used.length; i++) if (norm(used[i].p) === p && (c.remap || used[i].r || !c.inT || Math.abs(used[i].o - c.inT) < 0.05)) return true;
+            return false;
+        }
+        function refreshUsed() {
+            clearTimeout(usedT);
+            usedT = setTimeout(function () {
+                host("valoUsed").then(function (r) {
+                    var nu = (r && r.ok && r.data) || [];
+                    if (JSON.stringify(nu) === JSON.stringify(used)) return;
+                    used = nu; render();
+                });
+            }, 150);
+        }
         function insert(c) {
             status("Pose de « " + c.name + " »...");
-            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { showResult(r); });
+            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { showResult(r); refreshUsed(); });
         }
 
         var ffEnc = null;
@@ -2245,6 +2262,9 @@
             };
             $("vlTrash").onclick = function () { setClipDel(!clipDel); };
             $("vlCompil").onclick = splitCompil;
+            var tabV = document.querySelector('.tab[data-page="valo"]'); if (tabV) tabV.addEventListener("click", refreshUsed);
+            window.addEventListener("focus", function () { if (!$("page-valo").classList.contains("hidden")) refreshUsed(); });
+            refreshUsed();
             $("vlDelCancel").onclick = function () { setClipDel(false); };
             $("vlDelOk").onclick = function () {
                 var n = Object.keys(picked).length; if (!n) return;
