@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.0.1";
+    var VERSION = "4.0.2";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -2276,7 +2276,8 @@
             $("vlCompil").onclick = splitCompil;
             var tabV = document.querySelector('.tab[data-page="valo"]'); if (tabV) tabV.addEventListener("click", refreshUsed);
             window.addEventListener("focus", function () { if (!$("page-valo").classList.contains("hidden")) refreshUsed(); });
-            setInterval(function () { if (!document.hidden && !window.__eco && !$("page-valo").classList.contains("hidden") && $("vlDlg").classList.contains("hidden")) refreshUsed(); }, 4000);
+            var lastEnter = 0;
+            $("page-valo").addEventListener("mouseenter", function () { if (Date.now() - lastEnter > 1500) { lastEnter = Date.now(); refreshUsed(); } });
             refreshUsed();
             $("vlDelCancel").onclick = function () { setClipDel(false); };
             $("vlDelOk").onclick = function () {
