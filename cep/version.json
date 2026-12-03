@@ -1,5 +1,5 @@
 {
-  "version": "3.7.8",
+  "version": "3.7.9",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,6 +9,6 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "2e keyframe du time remap ajoutée à la pose du clip (N images avant la fin), plus sur la courbe de l'éditeur"
+    "Time remap : plus de keyframe en trop à la pose du clip"
   ]
 }
