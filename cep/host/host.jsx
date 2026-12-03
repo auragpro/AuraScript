@@ -1,5 +1,5 @@
 // AuraScript \u2014 logique After Effects appel\u00e9e par le panneau HTML (CEP)
-// version: 3.7.5
+// version: 3.7.7
 (function () {
     var SCRIPT_NAME = "AuraScript";
     var SETTINGS_SECTION = "AuraScript";
@@ -1973,6 +1973,7 @@
                     L.startTime = t - a;
                     L.inPoint = t; L.outPoint = Math.min(t + D, t + (b - a));
                 }
+                try { if (L.canSetEnabled !== false) { L.frameBlendingType = FrameBlendingType.PIXEL_MOTION; comp.frameBlending = true; } } catch (fbE) {}
                 return ok("\u00ab " + L.name + " \u00bb pos\u00e9 " + (onMarker ? "sur le marqueur \u00e0 " : "au curseur (aucun marqueur libre) \u00e0 ") + (Math.round(t * 100) / 100) + " s.", { t: t });
             });
         } catch (e) { return fail("Erreur : " + e.message); }
