@@ -294,9 +294,12 @@
             <input type="range" id="vlSeek" min="0" max="1000" value="0">
             <div class="row center"><button class="btn small" id="vlPrev" title="Image précédente (←)">◀|</button><button class="btn small" id="vlPlay" title="Lecture / pause (espace)">▶</button><button class="btn small" id="vlNext" title="Image suivante (→)">|▶</button><span class="muted small-text grow" id="vlTime">0.00 s / 0.00 s</span></div>
             <div class="muted small-text" id="vlProxy"></div>
+            <div id="vlStartBox" class="row center hidden"><button class="btn primary grow" id="vlSetStart" title="Le clip commencera à l'image affichée">Début ici</button><button class="ed-chip" id="vlStartLbl" title="Aller au début choisi">Début · 0.00 s</button></div>
+            <div id="vlPtsBox" class="col" style="gap:6px">
             <div class="row"><button class="btn primary grow" id="vlAddPt" title="Ajoute un point du time remap à l'image affichée">+ Point ici</button><button class="btn grow" id="vlUndoPt" title="Supprime le dernier point ajouté">↶ Retirer le dernier</button></div>
             <div class="ed-chips" id="vlPts"></div>
             <canvas id="vlGraph" class="vl-graph"></canvas>
+            </div>
           </div>
           <div class="ed-field"><label for="vlCut">Couteau</label><select id="vlCut"></select></div>
           <div class="ed-field"><label>Catégories (cumulables)</label><div class="ed-chips" id="vlTags"></div></div>
