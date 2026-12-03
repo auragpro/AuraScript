@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.0.6";
+    var VERSION = "4.0.7";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1917,9 +1917,12 @@
                 });
             }, 150);
         }
+        var inserting = false;
         function insert(c) {
+            if (inserting) return;
+            inserting = true;
             status("Pose de « " + c.name + " »...");
-            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { showResult(r); refreshUsed(); });
+            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
         }
 
         var ffEnc = null;
