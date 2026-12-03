@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.7.3";
+    var VERSION = "3.7.4";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1267,7 +1267,8 @@
             if (!cv || !d._curve) return;
             var f = fitCanvas(cv), sel = d.classList.contains("sel");
             f.g.clearRect(0, 0, f.w, f.h);
-            drawCurve(f.g, d._curve, mapper(f.w, f.h, 5), sel ? "#111" : "#e8e8e8", 1.4, true, sel ? "#777" : "#555");
+            var dark = sel && !document.body.classList.contains("studio");   // vignette sélectionnée : fond blanc en Néon, sombre en Studio
+            drawCurve(f.g, d._curve, mapper(f.w, f.h, 5), dark ? "#111" : "#e8e8e8", 1.4, true, dark ? "#777" : "#555");
         });
     }
 
@@ -1727,26 +1728,26 @@
         function curCurve() { for (var i = 0; i < lib.length; i++) if (lib[i].id === curId) return lib[i]; return null; }
         function thumb(cv, c, sel) {
             var f = fitCanvas(cv); f.g.clearRect(0, 0, f.w, f.h);
-            if (c) drawCurve(f.g, c, mapper(f.w, f.h, 5), sel ? "#111" : "#e8e8e8", 1.4, true, sel ? "#777" : "#555");
-            else { var m = mapper(f.w, f.h, 5); f.g.strokeStyle = sel ? "#111" : "#e8e8e8"; f.g.lineWidth = 1.4; f.g.beginPath(); f.g.moveTo(m.x(0), m.y(0)); f.g.lineTo(m.x(1), m.y(1)); f.g.stroke(); }
+            if (!c) return;
+            var dark = sel && !document.body.classList.contains("studio");
+            drawCurve(f.g, c, mapper(f.w, f.h, 5), dark ? "#111" : "#e8e8e8", 1.4, true, dark ? "#777" : "#555");
         }
         function showCurrent() {
             var c = curCurve();
-            $("vlCurveName").textContent = c ? c.name + (c.keys === 3 ? " · 3 clés" : " · 2 clés") : "Linéaire (aucune courbe)";
+            $("vlCurveName").textContent = c ? c.name + (c.keys === 3 ? " · 3 clés" : " · 2 clés") : "Aucune courbe enregistrée";
             requestAnimationFrame(function () { thumb($("vlCurveCv"), c, false); if (!$("vlDlg").classList.contains("hidden")) drawGraph(); });
         }
         function fillCurves() {
-            if (curId && !curCurve()) curId = "";
+            if (!curCurve()) curId = lib.length ? lib[0].id : "";   // pas de linéaire : on prend une vraie courbe
             var pop = $("vlCurvePop"); pop.innerHTML = "";
             function add(c) {
-                var d = document.createElement("div"); d.className = "thumb" + ((c ? c.id : "") === curId ? " sel" : "");
-                var cv = document.createElement("canvas"); var nm = document.createElement("div"); nm.className = "name"; nm.textContent = c ? c.name : "Linéaire";
-                d.appendChild(cv); d.appendChild(nm); d.title = c ? c.name : "Aucune courbe (linéaire)";
-                d.onclick = function () { pick(c ? c.id : ""); };
+                var d = document.createElement("div"); d.className = "thumb" + (c.id === curId ? " sel" : "");
+                var cv = document.createElement("canvas"); var nm = document.createElement("div"); nm.className = "name"; nm.textContent = c.name;
+                d.appendChild(cv); d.appendChild(nm); d.title = c.name;
+                d.onclick = function () { pick(c.id); };
                 d._c = c; pop.appendChild(d);
             }
             function head(t) { var h = document.createElement("div"); h.className = "thumb-group"; h.textContent = t; pop.appendChild(h); }
-            add(null);
             [[2, "2 clés"], [3, "3 clés"]].forEach(function (g) {
                 var items = lib.filter(function (c) { return (c.keys === 3 ? 3 : 2) === g[0]; });
                 if (!items.length) return;
@@ -1762,7 +1763,7 @@
             curId = id; try { localStorage.setItem("aura.vlCurve", id); } catch (e) {}
             openPop(false); fillCurves();
             var c = curCurve();
-            if (!c) { status("Aucune courbe : time remap linéaire."); return; }
+            if (!c) return;
             host("valoApplyCurve", J(c)).then(function (r) { showResult(r); });
         }
 
