@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.9.5";
+    var VERSION = "3.9.6";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -2069,7 +2069,7 @@
         function analyzeDash(file, onProg) {
             return new Promise(function (resolve, reject) {
                 var ff = ffmpeg(); if (!ff) { reject(new Error("ffmpeg introuvable")); return; }
-                var W = 160, H = 90, FS = W * H * 3, buf = Buffer.alloc(0), cy = [], df = [], prev = null, fpsV = 60, dur = 0, err = "";
+                var W = 160, H = 90, FS = W * H * 3, buf = Buffer.alloc(0), cy = [], ce = [], df = [], prev = null, fpsV = 60, dur = 0, err = "";
                 var p; try { p = cp.spawn(ff, ["-hide_banner", "-hwaccel", "auto", "-i", file, "-an", "-sn", "-vf", "scale=" + W + ":" + H + ":flags=fast_bilinear,format=rgb24", "-f", "rawvideo", "pipe:1"], { windowsHide: true }); } catch (e) { reject(e); return; }
                 try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e2) {}
                 p.stderr.on("data", function (d) {
@@ -2084,6 +2084,12 @@
                         if (bl > 140 && g > 140) { mn = Math.min(g, bl); mx = Math.max(g, bl); if (r < 0.6 * mn && (mx - r) / mx > 0.35) n++; }
                     }
                     cy.push(n / tot * 1000);
+                    n = 0; tot = 0;
+                    for (y = 20; y < 85; y++) for (x = 0; x < W; x += (x === 23 ? 113 : 1)) {
+                        i = o + (y * W + x) * 3; r = b[i]; g = b[i + 1]; bl = b[i + 2]; tot++;
+                        if (bl > 140 && g > 140 && r < 0.6 * Math.min(g, bl)) n++;
+                    }
+                    ce.push(n / tot * 1000);
                     var gr = new Float32Array(32 * 18), k = 0, s, yy, xx;
                     for (y = 0; y < 18; y++) for (x = 0; x < 32; x++) {
                         s = 0;
@@ -2118,8 +2124,15 @@
                             pre /= w; post /= w;
                             if (cy[j] >= 8 && post - pre > best) { best = post - pre; bj = j; }
                         }
-                        var dash = null;
-                        if (bj >= 0 && best >= 5) { j = bj; while (j - 1 > a && cy[j - 1] >= 6 && cy[j - 1] < cy[j]) j--; dash = j / f; }
+                        var dash = null, rs = -1, rm = 0, cs = -1, cm = 0;
+                        var okRun = function (s0, e0) { return e0 - s0 <= Math.max(2, Math.round(f * 0.065)); };
+                        for (j = a + 1; j < b; j++) {
+                            if (ce[j] >= 15) { if (cs < 0) { cs = j; cm = 0; } if (ce[j] > cm) cm = ce[j]; }
+                            else if (cs >= 0) { if (cm > rm && okRun(cs, j)) { rm = cm; rs = cs; } cs = -1; }
+                        }
+                        if (cs >= 0 && cm > rm && okRun(cs, b)) { rm = cm; rs = cs; }
+                        if (rs >= 0 && rm >= 30) dash = rs / f;
+                        else if (bj >= 0 && best >= 5) { j = bj; while (j - 1 > a && cy[j - 1] >= 6 && cy[j - 1] < cy[j]) j--; dash = j / f; }
                         else {
                             var pk = -1, pv = 0;
                             for (j = a + 2; j < b - 1; j++) if (cy[j] > pv) { pv = cy[j]; pk = j; }
