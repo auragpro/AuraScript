@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.0.2";
+    var VERSION = "4.0.3";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1664,8 +1664,10 @@
             if (!Array.isArray(data.clips)) data.clips = [];
             if (!Array.isArray(data.cuts)) data.cuts = [];
             if (!Array.isArray(data.cats)) data.cats = ["Flickaway", "Jett Dash", "Kunai Jett", "2K", "3K", "4K"];
-            CATS = data.cats;
+            CATS = data.cats; sortAll();
         }
+        function cmpN(a, b) { return String(a).localeCompare(String(b), "fr", { numeric: true, sensitivity: "base" }); }
+        function sortAll() { CATS.sort(cmpN); data.cuts.sort(function (a, b) { return cmpN(a.name, b.name); }); }
         function save() { try { fs.mkdirSync(ROOT, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(data, null, 1), "utf8"); } catch (e) { status("Impossible d'enregistrer les clips : " + e.message); } }
         function furl(p) { return "file:///" + encodeURI(String(p).replace(/\\/g, "/")).replace(/#/g, "%23").replace(/\?/g, "%3F"); }
         function uid(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
@@ -1736,7 +1738,7 @@
                 modal("Nom de la nouvelle catégorie :", { input: "" }).then(function (v) {
                     v = String(v || "").replace(/^\s+|\s+$/g, "");
                     if (!v || v.toUpperCase() === "TOUT") return;
-                    if (CATS.indexOf(v) < 0) CATS.push(v);
+                    if (CATS.indexOf(v) < 0) { CATS.push(v); sortAll(); }
                     catDel = false; save(); render();
                 });
             };
@@ -2030,7 +2032,7 @@
         function newCut(name, cat) {
             name = String(name || "").replace(/^\s+|\s+$/g, ""); if (!name) return null;
             for (var i = 0; i < data.cuts.length; i++) if (data.cuts[i].name.toLowerCase() === name.toLowerCase() && (data.cuts[i].cat || null) === (cat || null)) return data.cuts[i].id;
-            var k = { id: uid("k"), name: name, cat: cat || null }; data.cuts.push(k); save(); return k.id;
+            var k = { id: uid("k"), name: name, cat: cat || null }; data.cuts.push(k); sortAll(); save(); return k.id;
         }
         function openDlg(c, newOnes) {
             dlgClip = c || null; dlgNew = newOnes || null;
