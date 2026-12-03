@@ -1,5 +1,5 @@
 {
-  "version": "3.8.3",
+  "version": "3.8.4",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,6 +9,6 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Mises à jour : l'extension voit maintenant les nouvelles versions dès qu'elles sont publiées"
+    "CLIPS : bouton « Nouveau » qui crée le couteau dans la catégorie choisie (Dash dans Jett Dash, Kunai dans Kunai Jett…)"
   ]
 }
