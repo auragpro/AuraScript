@@ -1792,9 +1792,17 @@
             for (i = 1; i <= comp.numLayers; i++) {
                 var Ly = comp.layer(i), isV = false;
                 try { isV = String(Ly.comment).indexOf(VALO_TAG) === 0 || (Ly.hasVideo && Ly.source && (Ly.source instanceof FootageItem) && !Ly.source.mainSource.isStill && !(Ly.source.mainSource instanceof SolidSource) && !Ly.adjustmentLayer); } catch (eV) {}
-                if (isV) used.push([Ly.inPoint, Ly.outPoint]);
+                if (isV) used.push([Ly.inPoint, Ly.outPoint, String(Ly.comment).indexOf(VALO_TAG) === 0]);
             }
-            function isUsed(t) { for (var u = 0; u < used.length; u++) if (t >= used[u][0] - fd && t < used[u][1] - fd / 2) return true; return false; }
+            function isUsed(t) {
+                for (var u = 0; u < used.length; u++) {
+                    var u0 = used[u][0], u1 = used[u][1];
+                    if (!used[u][2] && u1 - u0 > 8) continue;
+                    if (Math.abs(t - u0) <= fd) return true;
+                    if (t > u0 && t < u1 - fd / 2) return true;
+                }
+                return false;
+            }
             var t = null, next = null, mi;
             for (mi = 0; mi < marks.length; mi++) if (!isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
             var onMarker = t !== null;
