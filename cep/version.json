@@ -1,5 +1,5 @@
 {
-  "version": "3.7.7",
+  "version": "3.7.8",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,8 +9,6 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "CLIPS : couteaux en cartes avec image, clic = ouvrir le couteau",
-    "Dernier point du time remap automatique (4 images avant la fin, réglable)",
-    "Frame blending (mouvement des pixels) activé automatiquement"
+    "2e keyframe du time remap ajoutée à la pose du clip (N images avant la fin), plus sur la courbe de l'éditeur"
   ]
 }
