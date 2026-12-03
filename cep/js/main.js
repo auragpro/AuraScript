@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.8.9";
+    var VERSION = "3.9.0";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1850,7 +1850,7 @@
 
         function insert(c) {
             status("Pose de « " + c.name + " »...");
-            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { showResult(r); });
+            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { showResult(r); });
         }
 
         var ffEnc = null;
@@ -1988,8 +1988,9 @@
             $("vlName").value = c ? c.name : "";
             $("vlRemap").checked = c ? !!c.remap : true;
             fillCutSelect(c ? c.cut : openCut);
-            var showEd = !newOnes && $("vlRemap").checked;
-            $("vlRemapBox").classList.toggle("hidden", !showEd);
+            dlgStart = (c && c.inT) || 0; drawStart();
+            var showEd = !newOnes;
+            $("vlRemapBox").classList.toggle("hidden", !showEd); modeBoxes();
             $("vlSave").textContent = newOnes ? "Importer" : "Enregistrer";
             var v = vid(); v.pause(); $("vlPlay").textContent = "▶"; $("vlProxy").textContent = "";
             if (showEd) loadVideo(c); else v.removeAttribute("src");
@@ -2011,6 +2012,9 @@
                 $("vlProxy").textContent = "Aperçu fluide prêt";
             });
         }
+        var dlgStart = 0;
+        function modeBoxes() { var r = $("vlRemap").checked; $("vlPtsBox").classList.toggle("hidden", !r); $("vlStartBox").classList.toggle("hidden", r); }
+        function drawStart() { $("vlStartLbl").textContent = "Début · " + fmt(dlgStart); }
         function closeDlg() { var v = vid(); v.pause(); v.removeAttribute("src"); try { v.load(); } catch (e) {} $("vlDlg").classList.add("hidden"); dlgClip = null; dlgNew = null; }
         function saveDlg() {
             var tags = CATS.filter(function (t) { return dlgTags[t]; }), remap = $("vlRemap").checked, cut = $("vlCut").value || null;
@@ -2026,6 +2030,7 @@
             var c = dlgClip; if (!c) return closeDlg();
             c.name = $("vlName").value.replace(/^\s+|\s+$/g, "") || c.name; c.tags = tags; c.remap = remap; c.cut = cut;
             c.points = dlgPts.slice();
+            if (!remap) c.inT = dlgStart;
             if (remap && dlgPts.length < 2) { modal("Place au moins 2 points (ex : début, moment voulu, reverse).", { cancel: false }); return; }
             save(); closeDlg(); render(); status("« " + c.name + " » enregistré.");
         }
@@ -2079,9 +2084,8 @@
                 openDlg(null, ps.map(function (p) { return { path: p, name: path.basename(p).replace(/\.[^.]+$/, "") }; }));
             });
             $("vlRemap").onchange = function () {
-                var on = this.checked && !dlgNew; $("vlRemapBox").classList.toggle("hidden", !on);
-                if (on && dlgClip && !vid().getAttribute("src")) loadVideo(dlgClip);
-                if (on) requestAnimationFrame(drawGraph);
+                modeBoxes();
+                if (this.checked) requestAnimationFrame(drawGraph);
             };
             var v = vid();
             v.addEventListener("timeupdate", syncTime); v.addEventListener("loadedmetadata", syncTime);
@@ -2102,6 +2106,8 @@
                 if (dlgPts.length && Math.abs(dlgPts[dlgPts.length - 1] - t) < 0.005) { status("Ce point est déjà placé."); return; }
                 dlgPts.push(t); drawPts(); drawGraph();
             };
+            $("vlSetStart").onclick = function () { dlgStart = Math.round((v.currentTime || 0) * 1000) / 1000; drawStart(); };
+            $("vlStartLbl").onclick = function () { v.pause(); $("vlPlay").textContent = "▶"; v.currentTime = dlgStart; syncTime(); };
             $("vlUndoPt").onclick = function () { dlgPts.pop(); drawPts(); drawGraph(); };
             $("vlCancel").onclick = closeDlg;
             $("vlSave").onclick = saveDlg;
