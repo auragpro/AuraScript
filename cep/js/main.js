@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.8.7";
+    var VERSION = "3.8.8";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1809,7 +1809,7 @@
                 var del = catDel && c !== "TOUT";
                 var b = document.createElement("button"); b.className = "ed-chip" + (filter === c && !catDel ? " on" : "") + (del ? " vl-del" : ""); b.textContent = c + " " + n + (del ? "  ×" : "");
                 b.onclick = function () {
-                    if (!del) { if (!catDel) { filter = c; render(); } return; }
+                    if (!del) { if (!catDel) { filter = c; openCut = null; render(); } return; }
                     modal("Supprimer la catégorie « " + c + " » ? (les clips restent, ils perdent juste cette catégorie)").then(function (yes) {
                         if (!yes) return;
                         CATS.splice(CATS.indexOf(c), 1);
