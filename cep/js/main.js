@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.8.1";
+    var VERSION = "3.8.2";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1877,7 +1877,8 @@
                 return;
             }
             if (!data.clips.length && !data.cuts.length) { box.innerHTML = '<div class="fx-empty">Aucun clip. Clique sur « + » ou glisse tes vidéos ici.</div>'; return; }
-            var cuts = data.cuts.filter(function (k) { return !q || k.name.toLowerCase().indexOf(q) >= 0; });
+            // avec une catégorie choisie : seulement les couteaux qui ont des clips de cette catégorie
+            var cuts = data.cuts.filter(function (k) { return (!q || k.name.toLowerCase().indexOf(q) >= 0) && (filter === "TOUT" || list.some(function (x) { return x.cut === k.id; })); });
             var loose = list.filter(function (x) { return !x.cut || !cutName(x.cut); });
             if (q) loose = loose.filter(function (x) { return x.name.toLowerCase().indexOf(q) >= 0; });
             if (cuts.length) {
@@ -1889,7 +1890,7 @@
                 if (cuts.length) { var h2 = document.createElement("div"); h2.className = "thumb-group"; h2.textContent = "Sans couteau"; box.appendChild(h2); }
                 var gl = grid(); loose.forEach(function (c) { gl.appendChild(clipTile(c)); }); box.appendChild(gl);
             }
-            if (!cuts.length && !loose.length) box.innerHTML = '<div class="fx-empty">Aucun couteau ne correspond à « ' + query.replace(/</g, "") + ' ».</div>';
+            if (!cuts.length && !loose.length) box.innerHTML = '<div class="fx-empty">' + (q ? 'Aucun couteau ne correspond à « ' + query.replace(/</g, "") + ' ».' : 'Aucun clip dans « ' + filter.replace(/</g, "") + ' ».') + '</div>';
         }
 
         // ---- miniatures : une image du clip (ffmpeg, en cache, une à la fois) ----
