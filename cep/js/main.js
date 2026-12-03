@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.0.3";
+    var VERSION = "4.0.4";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1667,7 +1667,8 @@
             CATS = data.cats; sortAll();
         }
         function cmpN(a, b) { return String(a).localeCompare(String(b), "fr", { numeric: true, sensitivity: "base" }); }
-        function sortAll() { CATS.sort(cmpN); data.cuts.sort(function (a, b) { return cmpN(a.name, b.name); }); }
+        var dragCat = null;
+        function sortAll() { if (!data.catManual) CATS.sort(cmpN); data.cuts.sort(function (a, b) { return cmpN(a.name, b.name); }); }
         function save() { try { fs.mkdirSync(ROOT, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(data, null, 1), "utf8"); } catch (e) { status("Impossible d'enregistrer les clips : " + e.message); } }
         function furl(p) { return "file:///" + encodeURI(String(p).replace(/\\/g, "/")).replace(/#/g, "%23").replace(/\?/g, "%3F"); }
         function uid(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
@@ -1731,6 +1732,21 @@
                         save(); render();
                     });
                 };
+                if (c !== "TOUT" && !catDel) {
+                    b.draggable = true;
+                    b.addEventListener("dragstart", function (e) { dragCat = c; e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c); } catch (x) {} b.classList.add("vl-drag"); });
+                    b.addEventListener("dragend", function () { dragCat = null; b.classList.remove("vl-drag"); });
+                    b.addEventListener("dragover", function (e) { if (dragCat === null) return; e.preventDefault(); e.stopPropagation(); });
+                    b.addEventListener("drop", function (e) {
+                        if (dragCat === null) return;
+                        e.preventDefault(); e.stopPropagation();
+                        var from = CATS.indexOf(dragCat), to = CATS.indexOf(c); dragCat = null;
+                        if (from < 0 || to < 0 || from === to) return;
+                        var r0 = b.getBoundingClientRect(), after = e.clientX > r0.left + r0.width / 2;
+                        var item = CATS.splice(from, 1)[0]; to = CATS.indexOf(c) + (after ? 1 : 0);
+                        CATS.splice(to, 0, item); data.catManual = true; save(); render();
+                    });
+                }
                 f.appendChild(b);
             });
             var add = document.createElement("button"); add.className = "ed-chip vl-cat-btn"; add.textContent = "+"; add.title = "Ajouter une catégorie";
@@ -2295,10 +2311,11 @@
                 askCut("").then(function (r) { var id = r && r.id; fillCutSelect(id); if (id) render(); s.value = id || ""; });
             };
             var zone = $("vlCard");
-            zone.addEventListener("dragover", function (e) { e.preventDefault(); zone.classList.add("drop"); });
+            zone.addEventListener("dragover", function (e) { e.preventDefault(); if (dragCat === null) zone.classList.add("drop"); });
             zone.addEventListener("dragleave", function (e) { if (e.target === zone) zone.classList.remove("drop"); });
             zone.addEventListener("drop", function (e) {
                 e.preventDefault(); zone.classList.remove("drop");
+                if (dragCat !== null) { dragCat = null; return; }
                 var ps = droppedPaths(e);
                 if (!ps.length) { status("Glisse des fichiers vidéo (mp4, mov…)."); return; }
                 openDlg(null, ps.map(function (p) { return { path: p, name: path.basename(p).replace(/\.[^.]+$/, "") }; }));
