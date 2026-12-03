@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.7.6";
+    var VERSION = "3.7.7";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1718,7 +1718,7 @@
     // =====================================================================
     var Valo = (function () {
         var CATS = [];   // catégories : modifiables (+ / poubelle), enregistrées avec les clips
-        var data = { clips: [], cuts: [] }, filter = "TOUT", catDel = false, clipDel = false, picked = {}, query = "", closed = {};
+        var openCut = null, data = { clips: [], cuts: [] }, filter = "TOUT", catDel = false, clipDel = false, picked = {}, query = "", closed = {};
         var dlgClip = null, dlgNew = null, dlgTags = {}, dlgPts = [], clickT = 0, curId = "", fps = 60;
         var ROOT = path.join(process.env.APPDATA || os.homedir(), "AuraScript");
         function file() { return path.join(ROOT, "valo-clips.json"); }
@@ -1812,13 +1812,17 @@
         var TRASH = '<svg viewBox="0 0 16 16" width="10" height="10"><path fill="currentColor" d="M6 1.5h4l.5 1H14v1.5H2V2.5h3.5zM3.2 5h9.6l-.7 9.1c-.05.8-.7 1.4-1.5 1.4H5.4c-.8 0-1.45-.6-1.5-1.4z"/></svg>';
 
         // ---- liste : couteaux (groupes de clips du même cut) ----
+        // points effectifs = points placés + dernier point auto (N images avant la fin)
+        function endOffOf(c) { return c.endOff === undefined ? 4 : c.endOff; }
+        function effPts(pts, off, dur, f) { pts = (pts || []).slice(); if (off !== null && off >= 0 && dur) pts.push(Math.max(0, Math.round((dur - off / (f || 60)) * 1000) / 1000)); return pts; }
+        function clipPts(c) { return effPts(c.points, endOffOf(c), c.dur, c.fps); }
         function clipTile(c) {
-            var ready = c.remap && (c.points || []).length >= 2;
+            var ready = c.remap && clipPts(c).length >= 2;
             var b = document.createElement("button");
             b.className = "btn ed-item vl-item" + (ready ? " ready" : "") + (clipDel && picked[c.id] ? " picked" : "");
             b.title = c.name + "\n" + (c.tags.join(", ") || "sans catégorie") + "\n" + (ready ? "Prêt : clic = poser entre les marqueurs" : "Clic : placer les points du time remap") + "\nDouble clic : modifier";
             var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = c.name;
-            var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = (ready ? "● prêt · " + c.points.length + " pts" : (c.remap ? "○ points à placer" : "sans time remap")) + (c.tags.length ? " · " + c.tags.join(" · ") : "");
+            var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = (ready ? "● prêt · " + clipPts(c).length + " pts" : (c.remap ? "○ points à placer" : "sans time remap")) + (c.tags.length ? " · " + c.tags.join(" · ") : "");
             var th = document.createElement("div"); th.className = "vl-th";
             var dot = document.createElement("span"); dot.className = "vl-dot" + (ready ? " ok" : ""); th.appendChild(dot);
             b.appendChild(th); b.appendChild(nm); b.appendChild(sub);
@@ -1831,51 +1835,60 @@
             b.addEventListener("dblclick", function () { if (clipDel) return; clearTimeout(clickT); openDlg(c); });
             return b;
         }
+        // carte d'un couteau : image du 1er clip, clic = ouvrir le couteau
+        function cutCard(k, clips) {
+            var b = document.createElement("button"); b.className = "btn ed-item vl-item vl-cutcard" + (clipDel ? " deletable" : "");
+            var th = document.createElement("div"); th.className = "vl-th";
+            var cnt = document.createElement("span"); cnt.className = "vl-count"; cnt.textContent = clips.length; th.appendChild(cnt);
+            var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = k.name;
+            var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = clipDel ? "Clic : supprimer ce couteau" : clips.length + " clip" + (clips.length > 1 ? "s" : "");
+            b.appendChild(th); b.appendChild(nm); b.appendChild(sub);
+            var first = clips[0] || data.clips.filter(function (x) { return x.cut === k.id; })[0];
+            if (first) thumbFor(first, function (src) { var im = new Image(); im.onload = function () { th.insertBefore(im, cnt); }; im.src = src; });
+            b.title = clipDel ? "Supprimer le couteau « " + k.name + " »" : "Ouvrir « " + k.name + " »";
+            b.onclick = function () {
+                if (!clipDel) { openCut = k.id; render(); $("vlList").scrollIntoView && $("vlCard").scrollIntoView({ block: "start" }); return; }
+                modal("Supprimer le couteau « " + k.name + " » ? (ses clips restent, sans couteau)").then(function (yes) {
+                    if (!yes) return;
+                    data.cuts = data.cuts.filter(function (x) { return x !== k; });
+                    data.clips.forEach(function (c) { if (c.cut === k.id) c.cut = null; });
+                    save(); render();
+                });
+            };
+            return b;
+        }
+        function grid() { var g = document.createElement("div"); g.className = "ed-grid vl-cut-grid"; return g; }
         function render() {
             renderFilters();
             var box = $("vlList"); box.innerHTML = "";
             var q = query.toLowerCase();
             var list = data.clips.filter(function (x) { return filter === "TOUT" || x.tags.indexOf(filter) >= 0; });
-            var groups = data.cuts.filter(function (k) { return !q || k.name.toLowerCase().indexOf(q) >= 0; }).map(function (k) { return { cut: k, clips: list.filter(function (x) { return x.cut === k.id; }) }; });
+            if (openCut && !cutName(openCut)) openCut = null;
+            if (openCut) {   // intérieur d'un couteau
+                var inside = list.filter(function (x) { return x.cut === openCut; });
+                var head = document.createElement("div"); head.className = "vl-open-head";
+                var back = document.createElement("button"); back.className = "btn small"; back.textContent = "← Couteaux"; back.onclick = function () { openCut = null; render(); };
+                var t = document.createElement("span"); t.className = "t"; t.textContent = cutName(openCut);
+                var n = document.createElement("span"); n.className = "count"; n.textContent = inside.length + " clip" + (inside.length > 1 ? "s" : "");
+                head.appendChild(back); head.appendChild(t); head.appendChild(n); box.appendChild(head);
+                if (!inside.length) { box.insertAdjacentHTML("beforeend", '<div class="fx-empty">Aucun clip dans ce couteau' + (filter !== "TOUT" ? " pour « " + filter + " »" : "") + '. Glisse des vidéos ici ou double clic sur un clip → Couteau.</div>'); return; }
+                var gi = grid(); inside.forEach(function (c) { gi.appendChild(clipTile(c)); }); box.appendChild(gi);
+                return;
+            }
+            if (!data.clips.length && !data.cuts.length) { box.innerHTML = '<div class="fx-empty">Aucun clip. Clique sur « + » ou glisse tes vidéos ici.</div>'; return; }
+            var cuts = data.cuts.filter(function (k) { return !q || k.name.toLowerCase().indexOf(q) >= 0; });
             var loose = list.filter(function (x) { return !x.cut || !cutName(x.cut); });
             if (q) loose = loose.filter(function (x) { return x.name.toLowerCase().indexOf(q) >= 0; });
-            if (!data.clips.length && !data.cuts.length) { box.innerHTML = '<div class="fx-empty">Aucun clip. Clique sur « + » ou glisse tes vidéos ici.</div>'; return; }
-            groups.forEach(function (g) {
-                var head = document.createElement("div"); head.className = "fx-cat-head vl-cut-head";
-                var tw = document.createElement("span"); tw.className = "tw"; tw.textContent = closed[g.cut.id] ? "▸" : "▾";
-                var t = document.createElement("span"); t.className = "t"; t.textContent = g.cut.name;
-                var n = document.createElement("span"); n.className = "count"; n.textContent = g.clips.length;
-                head.appendChild(tw); head.appendChild(t); head.appendChild(n);
-                if (clipDel) {
-                    var x = document.createElement("button"); x.className = "ed-chip vl-del"; x.textContent = "Supprimer le couteau"; x.title = "Les clips restent, ils passent dans « Sans couteau »";
-                    x.onclick = function (e) {
-                        e.stopPropagation();
-                        modal("Supprimer le couteau « " + g.cut.name + " » ? (ses clips restent, sans couteau)").then(function (yes) {
-                            if (!yes) return;
-                            data.cuts = data.cuts.filter(function (k) { return k !== g.cut; });
-                            data.clips.forEach(function (c) { if (c.cut === g.cut.id) c.cut = null; });
-                            save(); render();
-                        });
-                    };
-                    head.appendChild(x);
-                }
-                head.onclick = function () { closed[g.cut.id] = !closed[g.cut.id]; render(); };
-                head.title = "Couteau « " + g.cut.name + " » : clique pour ouvrir / fermer";
-                box.appendChild(head);
-                if (!closed[g.cut.id]) {
-                    var grid = document.createElement("div"); grid.className = "ed-grid vl-cut-grid";
-                    if (!g.clips.length) grid.innerHTML = '<div class="fx-empty">Aucun clip dans ce couteau' + (filter !== "TOUT" ? " pour « " + filter + " »" : "") + '. Double clic sur un clip pour l\'y mettre.</div>';
-                    g.clips.forEach(function (c) { grid.appendChild(clipTile(c)); });
-                    box.appendChild(grid);
-                }
-            });
-            if (loose.length) {
-                if (groups.length) { var h2 = document.createElement("div"); h2.className = "thumb-group"; h2.textContent = "Sans couteau"; box.appendChild(h2); }
-                var gl = document.createElement("div"); gl.className = "ed-grid vl-cut-grid";
-                loose.forEach(function (c) { gl.appendChild(clipTile(c)); });
-                box.appendChild(gl);
+            if (cuts.length) {
+                var gc = grid();
+                cuts.forEach(function (k) { gc.appendChild(cutCard(k, list.filter(function (x) { return x.cut === k.id; }))); });
+                box.appendChild(gc);
             }
-            if (!groups.length && !loose.length) box.innerHTML = '<div class="fx-empty">Aucun couteau ne correspond à « ' + query.replace(/</g, "") + ' ».</div>';
+            if (loose.length) {
+                if (cuts.length) { var h2 = document.createElement("div"); h2.className = "thumb-group"; h2.textContent = "Sans couteau"; box.appendChild(h2); }
+                var gl = grid(); loose.forEach(function (c) { gl.appendChild(clipTile(c)); }); box.appendChild(gl);
+            }
+            if (!cuts.length && !loose.length) box.innerHTML = '<div class="fx-empty">Aucun couteau ne correspond à « ' + query.replace(/</g, "") + ' ».</div>';
         }
 
         // ---- miniatures : une image du clip (ffmpeg, en cache, une à la fois) ----
@@ -1916,7 +1929,7 @@
         // ---- pose entre les marqueurs ----
         function insert(c) {
             status("Pose de « " + c.name + " »...");
-            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, points: c.points || [], curve: c.remap ? curCurve() : null })).then(function (r) { showResult(r); });
+            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, points: clipPts(c), curve: c.remap ? curCurve() : null })).then(function (r) { showResult(r); });
         }
 
         // ---- aperçu fluide : petite copie légère de la vidéo (chaque image est une image clé → lecture et image par image sans lag) ----
@@ -1983,6 +1996,8 @@
             if (d) $("vlSeek").value = Math.round((v.currentTime / d) * 1000);
         }
         function step(n) { var v = vid(); v.pause(); $("vlPlay").textContent = "▶"; v.currentTime = Math.max(0, Math.min(v.duration || 0, (Math.round(v.currentTime * fps) + n) / fps)); syncTime(); }
+        function dlgOff() { if (!$("vlEndAuto").checked) return null; var n = parseInt($("vlEndOff").value, 10); return isNaN(n) || n < 0 ? 0 : n; }
+        function dlgEff() { var d = vid().duration || (dlgClip && dlgClip.dur) || 0; return effPts(dlgPts, dlgOff(), d, fps); }
         function drawPts() {
             var box = $("vlPts"); box.innerHTML = "";
             dlgPts.forEach(function (t, i) {
@@ -1990,6 +2005,11 @@
                 b.onclick = function () { dlgPts.splice(i, 1); drawPts(); drawGraph(); };
                 box.appendChild(b);
             });
+            var e = dlgEff();
+            if (dlgOff() !== null && e.length > dlgPts.length) {
+                var a = document.createElement("span"); a.className = "ed-chip vl-auto"; a.textContent = (e.length) + " · " + fmt(e[e.length - 1]) + " (auto, fin − " + dlgOff() + " im)"; a.title = "Point automatique : change le nombre d'images à côté";
+                box.appendChild(a);
+            }
             $("vlUndoPt").disabled = !dlgPts.length;
         }
         // graphe façon « valeur du remappage temporel » d'AE : temps en X, image du clip en Y.
@@ -2002,7 +2022,7 @@
             g.strokeStyle = "rgba(255,255,255,.06)"; g.lineWidth = 1;
             for (var k = 1; k < 4; k++) { g.beginPath(); g.moveTo(P, P + (H - 2 * P) * k / 4); g.lineTo(W - P, P + (H - 2 * P) * k / 4); g.stroke(); }
             g.setLineDash([3, 4]); g.strokeStyle = "rgba(255,255,255,.25)"; g.beginPath(); g.moveTo(P, H - P); g.lineTo(W - P, H - P); g.stroke(); g.setLineDash([]);
-            var pts = dlgPts, n = pts.length;
+            var pts = dlgEff(), n = pts.length;
             if (n < 2) { g.fillStyle = "#8d8d96"; g.font = "11px Segoe UI, sans-serif"; g.textAlign = "center"; g.fillText(n ? "Ajoute encore un point" : "Place tes points avec « + Point ici »", W / 2, H / 2); return; }
             var lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), span = (hi - lo) || 1;
             function X(i) { return P + (W - 2 * P) * i / (n - 1); }
@@ -2040,6 +2060,8 @@
             dlgTags = {}; ((c && c.tags) || (filter !== "TOUT" ? [filter] : [])).forEach(function (t) { dlgTags[t] = true; });
             dlgPts = (c && c.points) ? c.points.slice() : [];
             fps = (c && c.fps) || 60;
+            var off = c ? endOffOf(c) : 4;
+            $("vlEndAuto").checked = off !== null; $("vlEndOff").value = off === null ? 4 : off;
             $("vlDlgTitle").textContent = newOnes ? (newOnes.length + " clip(s) à importer") : c.name;
             $("vlNameRow").classList.toggle("hidden", !!newOnes);
             $("vlDel").classList.toggle("hidden", !!newOnes);
@@ -2081,9 +2103,10 @@
                 return;
             }
             var c = dlgClip; if (!c) return closeDlg();
-            if (remap && dlgPts.length === 1) { modal("Place au moins 2 points pour le time remap.", { cancel: false }); return; }
             c.name = $("vlName").value.replace(/^\s+|\s+$/g, "") || c.name; c.tags = tags; c.remap = remap; c.cut = cut;
             c.points = dlgPts.slice();   // ordre conservé (permet les reverses)
+            c.endOff = dlgOff(); if (vid().duration) c.dur = vid().duration;
+            if (remap && dlgEff().length < 2) { modal("Place au moins 1 point (le dernier est automatique) ou 2 points.", { cancel: false }); return; }
             save(); closeDlg(); render(); status("« " + c.name + " » enregistré.");
         }
 
@@ -2107,7 +2130,7 @@
             $("vlImport").onclick = function () {
                 host("valoPick").then(function (r) { if (r && r.ok && r.data && r.data.length) openDlg(null, r.data); });
             };
-            $("vlSearch").addEventListener("input", function () { query = this.value.replace(/^\s+|\s+$/g, ""); $("vlSearchClr").classList.toggle("hidden", !this.value); render(); });
+            $("vlSearch").addEventListener("input", function () { openCut = null; query = this.value.replace(/^\s+|\s+$/g, ""); $("vlSearchClr").classList.toggle("hidden", !this.value); render(); });
             $("vlSearchClr").onclick = function () { $("vlSearch").value = ""; query = ""; this.classList.add("hidden"); render(); $("vlSearch").focus(); };
             $("vlNewCut").onclick = function () {
                 modal("Nom du nouveau couteau (ex : Flick xeno) :", { input: query || "" }).then(function (v) { if (newCut(v)) { render(); status("Couteau créé. Double clic sur un clip pour l'y mettre."); } });
@@ -2141,7 +2164,8 @@
                 if (on) requestAnimationFrame(drawGraph);
             };
             var v = vid();
-            v.addEventListener("timeupdate", syncTime); v.addEventListener("loadedmetadata", syncTime); v.addEventListener("seeked", syncTime);
+            v.addEventListener("timeupdate", syncTime); v.addEventListener("loadedmetadata", function () { if (dlgClip && v.duration && !dlgClip.dur) dlgClip.dur = v.duration; syncTime(); drawPts(); drawGraph(); });
+            $("vlEndAuto").onchange = $("vlEndOff").oninput = function () { drawPts(); drawGraph(); }; v.addEventListener("seeked", syncTime);
             v.addEventListener("ended", function () { $("vlPlay").textContent = "▶"; });
             $("vlSeek").oninput = function () { if (v.duration) { v.currentTime = v.duration * this.value / 1000; syncTime(); } };
             $("vlPlay").onclick = function () { if (v.paused) { v.play(); this.textContent = "❚❚"; } else { v.pause(); this.textContent = "▶"; } };
