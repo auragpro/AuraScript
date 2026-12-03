@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.9.4";
+    var VERSION = "3.9.5";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1817,24 +1817,26 @@
 
         var thQ = [], thBusy = false, thMem = {};
         function thumbFor(c, cb) {
-            if (thMem[c.path]) { cb(thMem[c.path]); return; }
+            if (thMem[c.path + "|" + (c.inT || 0)]) { cb(thMem[c.path + "|" + (c.inT || 0)]); return; }
             thQ.push({ c: c, cb: cb }); thNext();
         }
         function thNext() {
             if (thBusy || !thQ.length) return;
             var j = thQ.shift(), c = j.c;
-            if (thMem[c.path]) { j.cb(thMem[c.path]); thNext(); return; }
+            var tk = c.path + "|" + (c.inT || 0);
+            if (thMem[tk]) { j.cb(thMem[tk]); thNext(); return; }
             var ff = (fs && cp) ? ffmpeg() : null, st;
             try { st = fs.statSync(c.path); } catch (e) { st = null; }
             if (!ff || !st) { thNext(); return; }
-            var key = nodeRequire("crypto").createHash("sha1").update(c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16);
+            var key = nodeRequire("crypto").createHash("sha1").update(c.path + "|" + st.size + "|" + st.mtimeMs + (c.inT ? "|" + c.inT : "")).digest("hex").slice(0, 16);
             var dir = path.join(ROOT, "thumbs"), out = path.join(dir, key + ".jpg");
-            function done(okk) { thBusy = false; if (okk) { thMem[c.path] = furl(out) + "?" + key; j.cb(thMem[c.path]); } setTimeout(thNext, 30); }
+            function done(okk) { thBusy = false; if (okk) { thMem[tk] = furl(out) + "?" + key; j.cb(thMem[tk]); } setTimeout(thNext, 30); }
             if (fs.existsSync(out)) { done(true); return; }
             thBusy = true;
             try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
             function grab(ss) { return run(ff, ["-hide_banner", "-y", "-threads", "1", "-ss", ss, "-i", c.path, "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "5", out]); }
-            grab("1").then(function (r) { return (r.code === 0 && fs.existsSync(out)) ? r : grab("0"); }).then(function (r) { done(r.code === 0 && fs.existsSync(out)); });
+            var t0 = c.inT || 0;
+            grab(String(t0 ? t0 + 0.05 : 1)).then(function (r) { return (r.code === 0 && fs.existsSync(out)) ? r : grab(String(t0)); }).then(function (r) { done(r.code === 0 && fs.existsSync(out)); });
         }
 
         function updDel() {
@@ -1850,7 +1852,7 @@
 
         function insert(c) {
             status("Pose de « " + c.name + " »...");
-            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { showResult(r); });
+            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { showResult(r); });
         }
 
         var ffEnc = null;
@@ -2018,13 +2020,13 @@
             var v = vid(), bad = false;
             v.onerror = function () { bad = true; if (dlgClip === c) $("vlProxy").textContent = "Préparation de l'aperçu…"; };
             v.onloadedmetadata = function () { if (!v.videoWidth) { bad = true; $("vlProxy").textContent = "Préparation de l'aperçu…"; } };
-            v.src = furl(c.path); v.currentTime = 0;
+            v.src = furl(c.path); v.currentTime = c.inT || 0;
             proxyFor(c).then(function (px) {
                 if (dlgClip !== c) return;
                 if (c.fps) { fps = c.fps; save(); }
                 if (!px) { $("vlProxy").textContent = bad ? "Aperçu impossible pour cette vidéo." : ""; return; }
                 v.onerror = v.onloadedmetadata = null;
-                var t = v.currentTime || 0, playing = !v.paused;
+                var t = v.currentTime || c.inT || 0, playing = !v.paused;
                 v.src = furl(px);
                 v.addEventListener("loadedmetadata", function once() { v.removeEventListener("loadedmetadata", once); v.currentTime = t; if (playing) v.play(); syncTime(); });
                 $("vlProxy").textContent = "Aperçu fluide prêt";
@@ -2064,6 +2066,93 @@
             return out.filter(function (p) { return /\.(mp4|mov|mkv|avi|webm|m4v)$/i.test(p); });
         }
 
+        function analyzeDash(file, onProg) {
+            return new Promise(function (resolve, reject) {
+                var ff = ffmpeg(); if (!ff) { reject(new Error("ffmpeg introuvable")); return; }
+                var W = 160, H = 90, FS = W * H * 3, buf = Buffer.alloc(0), cy = [], df = [], prev = null, fpsV = 60, dur = 0, err = "";
+                var p; try { p = cp.spawn(ff, ["-hide_banner", "-hwaccel", "auto", "-i", file, "-an", "-sn", "-vf", "scale=" + W + ":" + H + ":flags=fast_bilinear,format=rgb24", "-f", "rawvideo", "pipe:1"], { windowsHide: true }); } catch (e) { reject(e); return; }
+                try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e2) {}
+                p.stderr.on("data", function (d) {
+                    err += d; if (err.length > 20000) err = err.slice(-8000);
+                    if (!dur) { var m0 = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(err); if (m0) dur = +m0[1] * 3600 + +m0[2] * 60 + parseFloat(m0[3]); }
+                    var mf = /(\d+(?:\.\d+)?) fps/.exec(err); if (mf) fpsV = parseFloat(mf[1]);
+                });
+                function frame(b, o) {
+                    var n = 0, tot = 0, x, y, i, r, g, bl, mx, mn;
+                    for (y = 45; y < H; y++) for (x = 40; x < 150; x++) {
+                        i = o + (y * W + x) * 3; r = b[i]; g = b[i + 1]; bl = b[i + 2]; tot++;
+                        if (bl > 140 && g > 140) { mn = Math.min(g, bl); mx = Math.max(g, bl); if (r < 0.6 * mn && (mx - r) / mx > 0.35) n++; }
+                    }
+                    cy.push(n / tot * 1000);
+                    var gr = new Float32Array(32 * 18), k = 0, s, yy, xx;
+                    for (y = 0; y < 18; y++) for (x = 0; x < 32; x++) {
+                        s = 0;
+                        for (yy = 0; yy < 5; yy++) for (xx = 0; xx < 5; xx++) { i = o + ((y * 5 + yy) * W + (x * 5 + xx)) * 3; s += b[i] * 0.3 + b[i + 1] * 0.59 + b[i + 2] * 0.11; }
+                        gr[k++] = s / 25;
+                    }
+                    if (prev) { s = 0; for (k = 0; k < gr.length; k++) s += Math.abs(gr[k] - prev[k]); df.push(s / gr.length); } else df.push(0);
+                    prev = gr;
+                }
+                p.stdout.on("data", function (d) {
+                    buf = buf.length ? Buffer.concat([buf, d]) : d;
+                    var o = 0; while (buf.length - o >= FS) { frame(buf, o); o += FS; }
+                    buf = buf.slice(o);
+                    if (onProg && dur && cy.length % 30 === 0) onProg(Math.min(99, Math.round(cy.length / fpsV / dur * 100)));
+                });
+                p.on("error", reject);
+                p.on("close", function () {
+                    var n = cy.length, f = fpsV, cuts = [0], i, j;
+                    if (n < 10) { reject(new Error("vidéo illisible")); return; }
+                    for (i = 2; i < n - 2; i++) {
+                        var loc = df.slice(Math.max(1, i - 6), i - 1).concat(df.slice(i + 2, i + 7)).sort(function (a, b) { return a - b; });
+                        var base = (loc[loc.length >> 1] || 0) + 1;
+                        if (df[i] > 14 && df[i] > 4 * base && df[i + 1] < 0.5 * df[i] && i - cuts[cuts.length - 1] > f * 0.4) cuts.push(i);
+                    }
+                    cuts.push(n);
+                    var segs = [];
+                    for (i = 0; i < cuts.length - 1; i++) {
+                        var a = cuts[i], b = cuts[i + 1], best = 0, bj = -1, w = Math.max(3, Math.round(f / 30));
+                        for (j = a + w + 1; j < b - w; j++) {
+                            var pre = 0, post = 0, q;
+                            for (q = 1; q <= w; q++) { pre += cy[j - q]; post += cy[j + q - 1]; }
+                            pre /= w; post /= w;
+                            if (cy[j] >= 8 && post - pre > best) { best = post - pre; bj = j; }
+                        }
+                        var dash = null;
+                        if (bj >= 0 && best >= 5) { j = bj; while (j - 1 > a && cy[j - 1] >= 6 && cy[j - 1] < cy[j]) j--; dash = j / f; }
+                        else {
+                            var pk = -1, pv = 0;
+                            for (j = a + 2; j < b - 1; j++) if (cy[j] > pv) { pv = cy[j]; pk = j; }
+                            if (pv >= 8) { var th = Math.max(8, 0.3 * pv); j = pk; while (j - 1 > a && cy[j - 1] >= th) j--; if (j > a + 3) dash = j / f; }
+                        }
+                        segs.push({ a: a / f, b: b / f, dash: dash });
+                    }
+                    resolve({ fps: f, segs: segs });
+                });
+            });
+        }
+        function splitCompil() {
+            if (!fs || !cp) return;
+            host("valoPick").then(function (r) {
+                if (!r || !r.ok || !r.data || !r.data.length) return;
+                var src = r.data[0];
+                status("Analyse de « " + src.name + " »… 0 %");
+                analyzeDash(src.path, function (pc) { status("Analyse de « " + src.name + " »… " + pc + " %"); }).then(function (res) {
+                    var found = res.segs.filter(function (s) { return s.dash !== null; });
+                    if (!found.length) { modal("Aucun dash trouvé dans cette vidéo.", { cancel: false }); status(""); return; }
+                    var opts = [{ value: "", label: "— Sans couteau —" }].concat(data.cuts.map(function (k) { return { value: k.id, label: k.name + (k.cat ? "  (" + k.cat + ")" : "") }; }));
+                    modal(found.length + " dash trouvés dans « " + src.name + " ».", { input: src.name, placeholder: "Nom des clips", select: opts, selectLabel: "Ranger dans", selected: openCut || "" }).then(function (v) {
+                        if (!v) { status(""); return; }
+                        var ko = cutObj(v.sel || null), tags = ko && ko.cat ? [ko.cat] : (filter !== "TOUT" ? [filter] : []), base = String(v.text || src.name).replace(/^\s+|\s+$/g, "") || src.name;
+                        found.forEach(function (s, i) {
+                            data.clips.push({ id: uid("v"), name: base + " " + (i + 1), path: src.path, tags: tags.slice(), cut: ko ? ko.id : null, remap: false, points: [], inT: Math.round(s.dash * 1000) / 1000, outT: Math.round((s.b - 1 / res.fps) * 1000) / 1000, fps: res.fps });
+                        });
+                        save(); render(); status(found.length + " clips créés, chacun commence pile au dash.");
+                        prebuild([data.clips[data.clips.length - 1]]);
+                    });
+                }, function (e) { status(""); modal("Analyse impossible : " + (e && e.message ? e.message : e), { cancel: false }); });
+            });
+        }
         function init() {
             if (!fs) { $("vlList").innerHTML = '<div class="fx-empty">Cette page a besoin de Node.js.</div>'; return; }
             load(); render();
@@ -2080,6 +2169,7 @@
                 askCut(query || "").then(function (r) { if (r && r.id) { render(); status("Couteau créé" + (r.cat ? " dans « " + r.cat + " »" : "") + ". Ouvre-le et glisse tes clips dedans."); } });
             };
             $("vlTrash").onclick = function () { setClipDel(!clipDel); };
+            $("vlCompil").onclick = splitCompil;
             $("vlDelCancel").onclick = function () { setClipDel(false); };
             $("vlDelOk").onclick = function () {
                 var n = Object.keys(picked).length; if (!n) return;
