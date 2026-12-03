@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.9.7";
+    var VERSION = "3.9.8";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1638,7 +1638,16 @@
             try { k = localStorage.getItem("aura.key") || ""; okd = localStorage.getItem("aura.keyok") === "1"; } catch (e) {}
             if (!k || !okd) { forget(); lock(""); return; }
             unlock();
-            setTimeout(function () { ask(k).then(function (r) { if (!r.net && !r.ok) { forget(); lock("Ta clé n'est plus valide."); } }); }, 4000);
+            function check() {
+                ask(k).then(function (r) {
+                    if (!r.net && !r.ok) { forget(); lock("Ta clé n'est plus valide."); return; }
+                    if (r.ok) { try { localStorage.setItem("aura.lastok", String(Date.now())); } catch (e) {} return; }
+                    var last = 0; try { last = +localStorage.getItem("aura.lastok") || 0; } catch (e2) {}
+                    if (last && Date.now() - last > 3 * 864e5) lock("Connecte-toi à internet pour vérifier ta clé.");
+                });
+            }
+            setTimeout(check, 4000);
+            setInterval(check, 10 * 60 * 1000);
         }
         return { init: init };
     })();
