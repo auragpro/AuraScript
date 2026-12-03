@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.7.7";
+    var VERSION = "3.7.8";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1813,16 +1813,17 @@
 
         // ---- liste : couteaux (groupes de clips du même cut) ----
         // points effectifs = points placés + dernier point auto (N images avant la fin)
-        function endOffOf(c) { return c.endOff === undefined ? 4 : c.endOff; }
-        function effPts(pts, off, dur, f) { pts = (pts || []).slice(); if (off !== null && off >= 0 && dur) pts.push(Math.max(0, Math.round((dur - off / (f || 60)) * 1000) / 1000)); return pts; }
-        function clipPts(c) { return effPts(c.points, endOffOf(c), c.dur, c.fps); }
+        // réglage global : la keyframe de fin est ajoutée seulement à la pose du clip dans AE
+        function endOff() { if (!$("vlEndAuto").checked) return null; var n = parseInt($("vlEndOff").value, 10); return isNaN(n) || n < 0 ? 0 : n; }
+        function needPts() { return endOff() === null ? 2 : 1; }
+        function clipPts(c) { return (c.points || []).slice(); }
         function clipTile(c) {
-            var ready = c.remap && clipPts(c).length >= 2;
+            var ready = c.remap && clipPts(c).length >= needPts();
             var b = document.createElement("button");
             b.className = "btn ed-item vl-item" + (ready ? " ready" : "") + (clipDel && picked[c.id] ? " picked" : "");
             b.title = c.name + "\n" + (c.tags.join(", ") || "sans catégorie") + "\n" + (ready ? "Prêt : clic = poser entre les marqueurs" : "Clic : placer les points du time remap") + "\nDouble clic : modifier";
             var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = c.name;
-            var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = (ready ? "● prêt · " + clipPts(c).length + " pts" : (c.remap ? "○ points à placer" : "sans time remap")) + (c.tags.length ? " · " + c.tags.join(" · ") : "");
+            var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = (ready ? "● prêt · " + clipPts(c).length + " pt" + (clipPts(c).length > 1 ? "s" : "") : (c.remap ? "○ points à placer" : "sans time remap")) + (c.tags.length ? " · " + c.tags.join(" · ") : "");
             var th = document.createElement("div"); th.className = "vl-th";
             var dot = document.createElement("span"); dot.className = "vl-dot" + (ready ? " ok" : ""); th.appendChild(dot);
             b.appendChild(th); b.appendChild(nm); b.appendChild(sub);
@@ -1929,7 +1930,7 @@
         // ---- pose entre les marqueurs ----
         function insert(c) {
             status("Pose de « " + c.name + " »...");
-            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, points: clipPts(c), curve: c.remap ? curCurve() : null })).then(function (r) { showResult(r); });
+            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { showResult(r); });
         }
 
         // ---- aperçu fluide : petite copie légère de la vidéo (chaque image est une image clé → lecture et image par image sans lag) ----
@@ -1996,8 +1997,6 @@
             if (d) $("vlSeek").value = Math.round((v.currentTime / d) * 1000);
         }
         function step(n) { var v = vid(); v.pause(); $("vlPlay").textContent = "▶"; v.currentTime = Math.max(0, Math.min(v.duration || 0, (Math.round(v.currentTime * fps) + n) / fps)); syncTime(); }
-        function dlgOff() { if (!$("vlEndAuto").checked) return null; var n = parseInt($("vlEndOff").value, 10); return isNaN(n) || n < 0 ? 0 : n; }
-        function dlgEff() { var d = vid().duration || (dlgClip && dlgClip.dur) || 0; return effPts(dlgPts, dlgOff(), d, fps); }
         function drawPts() {
             var box = $("vlPts"); box.innerHTML = "";
             dlgPts.forEach(function (t, i) {
@@ -2005,11 +2004,6 @@
                 b.onclick = function () { dlgPts.splice(i, 1); drawPts(); drawGraph(); };
                 box.appendChild(b);
             });
-            var e = dlgEff();
-            if (dlgOff() !== null && e.length > dlgPts.length) {
-                var a = document.createElement("span"); a.className = "ed-chip vl-auto"; a.textContent = (e.length) + " · " + fmt(e[e.length - 1]) + " (auto, fin − " + dlgOff() + " im)"; a.title = "Point automatique : change le nombre d'images à côté";
-                box.appendChild(a);
-            }
             $("vlUndoPt").disabled = !dlgPts.length;
         }
         // graphe façon « valeur du remappage temporel » d'AE : temps en X, image du clip en Y.
@@ -2022,7 +2016,7 @@
             g.strokeStyle = "rgba(255,255,255,.06)"; g.lineWidth = 1;
             for (var k = 1; k < 4; k++) { g.beginPath(); g.moveTo(P, P + (H - 2 * P) * k / 4); g.lineTo(W - P, P + (H - 2 * P) * k / 4); g.stroke(); }
             g.setLineDash([3, 4]); g.strokeStyle = "rgba(255,255,255,.25)"; g.beginPath(); g.moveTo(P, H - P); g.lineTo(W - P, H - P); g.stroke(); g.setLineDash([]);
-            var pts = dlgEff(), n = pts.length;
+            var pts = dlgPts, n = pts.length;
             if (n < 2) { g.fillStyle = "#8d8d96"; g.font = "11px Segoe UI, sans-serif"; g.textAlign = "center"; g.fillText(n ? "Ajoute encore un point" : "Place tes points avec « + Point ici »", W / 2, H / 2); return; }
             var lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), span = (hi - lo) || 1;
             function X(i) { return P + (W - 2 * P) * i / (n - 1); }
@@ -2060,8 +2054,6 @@
             dlgTags = {}; ((c && c.tags) || (filter !== "TOUT" ? [filter] : [])).forEach(function (t) { dlgTags[t] = true; });
             dlgPts = (c && c.points) ? c.points.slice() : [];
             fps = (c && c.fps) || 60;
-            var off = c ? endOffOf(c) : 4;
-            $("vlEndAuto").checked = off !== null; $("vlEndOff").value = off === null ? 4 : off;
             $("vlDlgTitle").textContent = newOnes ? (newOnes.length + " clip(s) à importer") : c.name;
             $("vlNameRow").classList.toggle("hidden", !!newOnes);
             $("vlDel").classList.toggle("hidden", !!newOnes);
@@ -2105,8 +2097,7 @@
             var c = dlgClip; if (!c) return closeDlg();
             c.name = $("vlName").value.replace(/^\s+|\s+$/g, "") || c.name; c.tags = tags; c.remap = remap; c.cut = cut;
             c.points = dlgPts.slice();   // ordre conservé (permet les reverses)
-            c.endOff = dlgOff(); if (vid().duration) c.dur = vid().duration;
-            if (remap && dlgEff().length < 2) { modal("Place au moins 1 point (le dernier est automatique) ou 2 points.", { cancel: false }); return; }
+            if (remap && dlgPts.length < needPts()) { modal(needPts() === 1 ? "Place au moins 1 point (la keyframe de fin est ajoutée à la pose)." : "Place au moins 2 points pour le time remap.", { cancel: false }); return; }
             save(); closeDlg(); render(); status("« " + c.name + " » enregistré.");
         }
 
@@ -2164,8 +2155,9 @@
                 if (on) requestAnimationFrame(drawGraph);
             };
             var v = vid();
-            v.addEventListener("timeupdate", syncTime); v.addEventListener("loadedmetadata", function () { if (dlgClip && v.duration && !dlgClip.dur) dlgClip.dur = v.duration; syncTime(); drawPts(); drawGraph(); });
-            $("vlEndAuto").onchange = $("vlEndOff").oninput = function () { drawPts(); drawGraph(); }; v.addEventListener("seeked", syncTime);
+            v.addEventListener("timeupdate", syncTime); v.addEventListener("loadedmetadata", syncTime);
+            try { var eo = localStorage.getItem("aura.vlEndOff"); if (eo === "off") $("vlEndAuto").checked = false; else if (eo !== null) $("vlEndOff").value = eo; } catch (e) {}
+            $("vlEndAuto").onchange = $("vlEndOff").onchange = function () { try { localStorage.setItem("aura.vlEndOff", $("vlEndAuto").checked ? String(endOff()) : "off"); } catch (e) {} render(); }; v.addEventListener("seeked", syncTime);
             v.addEventListener("ended", function () { $("vlPlay").textContent = "▶"; });
             $("vlSeek").oninput = function () { if (v.duration) { v.currentTime = v.duration * this.value / 1000; syncTime(); } };
             $("vlPlay").onclick = function () { if (v.paused) { v.play(); this.textContent = "❚❚"; } else { v.pause(); this.textContent = "▶"; } };
