@@ -1,5 +1,5 @@
 // AuraScript \u2014 logique After Effects appel\u00e9e par le panneau HTML (CEP)
-// version: 3.7.2
+// version: 3.7.5
 (function () {
     var SCRIPT_NAME = "AuraScript";
     var SETTINGS_SECTION = "AuraScript";
@@ -1936,13 +1936,14 @@
                 try { L.name = (o.name || item.name); } catch (eN) {}
                 if (o.remap) {
                     L.startTime = t;
+                    if (!L.canSetTimeRemapEnabled) throw new Error("ce clip ne peut pas avoir de remappage temporel");
                     L.timeRemapEnabled = true;
                     var p = L.property("ADBE Time Remapping");
-                    while (p.numKeys > 0) p.removeKey(1);
+                    var old = []; for (var ok0 = 1; ok0 <= p.numKeys; ok0++) old.push(p.keyTime(ok0));   // cles creees par AE : retirees apres avoir pose les notres
                     var c = o.curve ? sanitizeCurve(o.curve) : null;
                     var hit = parseFloat(o.hit), pts = [];
                     if (o.points instanceof Array) for (var q = 0; q < o.points.length; q++) { var pv = parseFloat(o.points[q]); if (pv >= 0 && pv <= srcLen) pts.push(pv); }
-                    pts.sort(function (x, y) { return x - y; });
+                    // ordre conserve : un point plus tot dans le clip = reverse
                     if (pts.length >= 2) {
                         // points places a la main : repartis sur la duree, la courbe s'applique entre chaque point
                         L.comment = VALO_TAG + ":P";
@@ -1956,6 +1957,15 @@
                         p.setValueAtTime(t, a); p.setValueAtTime(t + D * r, hit); p.setValueAtTime(t + D, b);
                     } else {
                         p.setValueAtTime(t, a); p.setValueAtTime(t + D, b);
+                    }
+                    // enleve les cles d'origine qui ne font pas partie des notres
+                    for (var kk = p.numKeys; kk >= 1; kk--) {
+                        var kt = p.keyTime(kk), mine = false;
+                        if (kt >= t - fd / 2 && kt <= t + D + fd / 2) {
+                            if (pts.length >= 2) { for (var w = 0; w < pts.length; w++) if (Math.abs(kt - (t + D * w / (pts.length - 1))) < fd / 2) mine = true; }
+                            else mine = Math.abs(kt - t) < fd / 2 || Math.abs(kt - (t + D)) < fd / 2 || (p.numKeys > 2 && kk > 1 && kk < p.numKeys);
+                        }
+                        if (!mine && p.numKeys > 2) p.removeKey(kk);
                     }
                     L.inPoint = t; L.outPoint = t + D;
                     if (c) valoCurveOnLayer(L, c);
