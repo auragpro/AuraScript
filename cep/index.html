@@ -287,6 +287,7 @@
         <div class="search grow"><input id="vlSearch" type="text" placeholder="Rechercher un couteau…" spellcheck="false" autocomplete="off"><button class="search-clear hidden" id="vlSearchClr" title="Effacer">×</button></div>
         <button class="btn" id="vlNewCut" title="Créer un couteau (un groupe de clips du même cut)">+ Couteau</button>
       </div>
+      <div class="row center vl-endrow" title="Quand tu poses un clip, sa 2e keyframe de time remap va à cette image avant la fin de la vidéo (pas sur la courbe de l'éditeur)"><label class="vl-chk"><input type="checkbox" id="vlEndAuto" checked> 2e keyframe auto à</label><input type="number" id="vlEndOff" min="0" max="999" step="1" value="4" class="vl-num"><span class="muted small-text">image(s) de la fin du clip</span></div>
       <div class="ed-chips vl-filters" id="vlFilters"></div>
       <div class="muted small-text">Clic : pose le clip sur le prochain marqueur libre · Double clic : modifier · Glisse tes vidéos ici pour les ajouter</div>
       <div id="vlDelBar" class="fx-delbar hidden"><span id="vlDelInfo">Clique sur les clips à supprimer</span><button class="btn small danger" id="vlDelOk" disabled>Supprimer</button><button class="btn small" id="vlDelCancel">Annuler</button></div>
@@ -304,7 +305,6 @@
             <div class="row center"><button class="btn small" id="vlPrev" title="Image précédente (←)">◀|</button><button class="btn small" id="vlPlay" title="Lecture / pause (espace)">▶</button><button class="btn small" id="vlNext" title="Image suivante (→)">|▶</button><span class="muted small-text grow" id="vlTime">0.00 s / 0.00 s</span></div>
             <div class="muted small-text" id="vlProxy"></div>
             <div class="row"><button class="btn primary grow" id="vlAddPt" title="Ajoute un point du time remap à l'image affichée">+ Point ici</button><button class="btn grow" id="vlUndoPt" title="Supprime le dernier point ajouté">↶ Retirer le dernier</button></div>
-            <div class="row center vl-endrow"><label class="vl-chk"><input type="checkbox" id="vlEndAuto" checked> Dernier point auto à</label><input type="number" id="vlEndOff" min="0" max="999" step="1" value="4" class="vl-num"><span class="muted small-text">image(s) de la fin</span></div>
             <div class="ed-chips" id="vlPts"></div>
             <canvas id="vlGraph" class="vl-graph"></canvas>
           </div>
