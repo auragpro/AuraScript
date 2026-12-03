@@ -1847,10 +1847,21 @@
                     L.startTime = t - a;
                     L.inPoint = t; L.outPoint = Math.min(t + D, t + (b - a));
                 }
-                try { if (L.canSetEnabled !== false) { L.frameBlendingType = FrameBlendingType.PIXEL_MOTION; comp.frameBlending = true; } } catch (fbE) {}
+                if (o.remap) { try { L.frameBlendingType = FrameBlendingType.PIXEL_MOTION; comp.frameBlending = true; } catch (fbE) {} }
                 return ok("\u00ab " + L.name + " \u00bb pos\u00e9 " + (onMarker ? "sur le marqueur \u00e0 " : "au curseur (aucun marqueur libre) \u00e0 ") + (Math.round(t * 100) / 100) + " s.", { t: t });
             });
         } catch (e) { return fail("Erreur : " + e.message); }
+    };
+    API.valoUsed = function () {
+        try {
+            var comp = app.project.activeItem, out = [], i, L;
+            if (!(comp instanceof CompItem)) return ok("", []);
+            for (i = 1; i <= comp.numLayers; i++) {
+                L = comp.layer(i);
+                try { if (L.source && L.source instanceof FootageItem && L.source.file) out.push({ p: L.source.file.fsName, o: Math.round((L.inPoint - L.startTime) * 1000) / 1000, r: L.timeRemapEnabled ? 1 : 0 }); } catch (e1) {}
+            }
+            return ok("", out);
+        } catch (e) { return ok("", []); }
     };
     API.valoApplyCurve = function (curveJson) {
         try {
