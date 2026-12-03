@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.9.3";
+    var VERSION = "3.9.4";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1763,11 +1763,12 @@
         function cutCard(k, clips) {
             var b = document.createElement("button"); b.className = "btn ed-item vl-item vl-cutcard" + (clipDel ? " deletable" : "");
             var th = document.createElement("div"); th.className = "vl-th";
+            var cnt = document.createElement("span"); cnt.className = "vl-count"; cnt.textContent = clips.length; th.appendChild(cnt);
             var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = k.name;
-            var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = "Clic : supprimer ce couteau";
-            b.appendChild(th); b.appendChild(nm); if (clipDel) b.appendChild(sub);
+            var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = clipDel ? "Clic : supprimer ce couteau" : clips.length + " clip" + (clips.length > 1 ? "s" : "");
+            b.appendChild(th); b.appendChild(nm); b.appendChild(sub);
             var first = clips[0] || data.clips.filter(function (x) { return x.cut === k.id; })[0];
-            if (first) thumbFor(first, function (src) { var im = new Image(); im.decoding = "async"; im.onload = function () { th.appendChild(im); }; im.src = src; });
+            if (first) thumbFor(first, function (src) { var im = new Image(); im.decoding = "async"; im.onload = function () { th.insertBefore(im, cnt); }; im.src = src; });
             b.title = clipDel ? "Supprimer le couteau « " + k.name + " »" : "Ouvrir « " + k.name + " »";
             b.onclick = function () {
                 if (!clipDel) { openCut = k.id; render(); $("vlList").scrollIntoView && $("vlCard").scrollIntoView({ block: "start" }); return; }
@@ -1792,7 +1793,8 @@
                 var head = document.createElement("div"); head.className = "vl-open-head";
                 var back = document.createElement("button"); back.className = "btn small"; back.textContent = "← Couteaux"; back.onclick = function () { openCut = null; render(); };
                 var t = document.createElement("span"); t.className = "t"; t.textContent = cutName(openCut);
-                head.appendChild(back); head.appendChild(t); box.appendChild(head);
+                var n = document.createElement("span"); n.className = "count"; n.textContent = inside.length + " clip" + (inside.length > 1 ? "s" : "");
+                head.appendChild(back); head.appendChild(t); head.appendChild(n); box.appendChild(head);
                 if (!inside.length) { box.insertAdjacentHTML("beforeend", '<div class="fx-empty">Aucun clip dans ce couteau' + (filter !== "TOUT" ? " pour « " + filter + " »" : "") + '. Glisse des vidéos ici ou double clic sur un clip → Couteau.</div>'); return; }
                 var gi = grid(); inside.forEach(function (c) { gi.appendChild(clipTile(c)); }); box.appendChild(gi);
                 return;
