@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.8.3";
+    var VERSION = "3.8.4";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1804,6 +1804,7 @@
                     modal("Supprimer la catégorie « " + c + " » ? (les clips restent, ils perdent juste cette catégorie)").then(function (yes) {
                         if (!yes) return;
                         CATS.splice(CATS.indexOf(c), 1);
+                        data.cuts.forEach(function (k) { if (k.cat === c) k.cat = null; });
                         data.clips.forEach(function (x) { x.tags = x.tags.filter(function (t) { return t !== c; }); });
                         save(); render();
                     });
@@ -1893,7 +1894,7 @@
             }
             if (!data.clips.length && !data.cuts.length) { box.innerHTML = '<div class="fx-empty">Aucun clip. Clique sur « + » ou glisse tes vidéos ici.</div>'; return; }
             // avec une catégorie choisie : seulement les couteaux qui ont des clips de cette catégorie
-            var cuts = data.cuts.filter(function (k) { return (!q || k.name.toLowerCase().indexOf(q) >= 0) && (filter === "TOUT" || list.some(function (x) { return x.cut === k.id; })); });
+            var cuts = data.cuts.filter(function (k) { return (!q || k.name.toLowerCase().indexOf(q) >= 0) && (filter === "TOUT" || k.cat === filter || list.some(function (x) { return x.cut === k.id; })); });
             var loose = list.filter(function (x) { return !x.cut || !cutName(x.cut); });
             if (q) loose = loose.filter(function (x) { return x.name.toLowerCase().indexOf(q) >= 0; });
             if (cuts.length) {
@@ -2057,14 +2058,16 @@
         }
         function fillCutSelect(sel) {
             var s = $("vlCut"); s.innerHTML = '<option value="">— sans couteau —</option>';
-            data.cuts.forEach(function (k) { var o = document.createElement("option"); o.value = k.id; o.textContent = k.name; s.appendChild(o); });
+            data.cuts.forEach(function (k) { var o = document.createElement("option"); o.value = k.id; o.textContent = k.name + (k.cat ? "  (" + k.cat + ")" : ""); s.appendChild(o); });
             var o2 = document.createElement("option"); o2.value = "__new"; o2.textContent = "+ Nouveau couteau…"; s.appendChild(o2);
             s.value = sel && cutName(sel) ? sel : "";
         }
-        function newCut(name) {
+        function curCat() { return filter !== "TOUT" ? filter : null; }
+        function cutObj(id) { for (var i = 0; i < data.cuts.length; i++) if (data.cuts[i].id === id) return data.cuts[i]; return null; }
+        function newCut(name, cat) {
             name = String(name || "").replace(/^\s+|\s+$/g, ""); if (!name) return null;
-            for (var i = 0; i < data.cuts.length; i++) if (data.cuts[i].name.toLowerCase() === name.toLowerCase()) return data.cuts[i].id;
-            var k = { id: uid("k"), name: name }; data.cuts.push(k); save(); return k.id;
+            for (var i = 0; i < data.cuts.length; i++) if (data.cuts[i].name.toLowerCase() === name.toLowerCase() && (data.cuts[i].cat || null) === (cat || null)) return data.cuts[i].id;
+            var k = { id: uid("k"), name: name, cat: cat || null }; data.cuts.push(k); save(); return k.id;
         }
         function openDlg(c, newOnes) {
             dlgClip = c || null; dlgNew = newOnes || null;
@@ -2076,7 +2079,7 @@
             $("vlDel").classList.toggle("hidden", !!newOnes);
             $("vlName").value = c ? c.name : "";
             $("vlRemap").checked = c ? !!c.remap : true;
-            fillCutSelect(c ? c.cut : null);
+            fillCutSelect(c ? c.cut : openCut);
             var showEd = !newOnes && $("vlRemap").checked;
             $("vlRemapBox").classList.toggle("hidden", !showEd);
             $("vlSave").textContent = newOnes ? "Importer" : "Enregistrer";
@@ -2104,6 +2107,7 @@
         function saveDlg() {
             var tags = CATS.filter(function (t) { return dlgTags[t]; }), remap = $("vlRemap").checked, cut = $("vlCut").value || null;
             if (cut === "__new") cut = null;
+            var ko = cutObj(cut); if (ko && ko.cat && tags.indexOf(ko.cat) < 0) tags.push(ko.cat);   // un clip mis dans un couteau prend sa catégorie
             if (dlgNew) {
                 dlgNew.forEach(function (f) { data.clips.push({ id: uid("v"), name: f.name, path: f.path, tags: tags, cut: cut, remap: remap, points: [] }); });
                 save(); var n = dlgNew.length, one = n === 1 ? data.clips[data.clips.length - 1] : null; closeDlg(); render();
@@ -2141,7 +2145,8 @@
             $("vlSearch").addEventListener("input", function () { openCut = null; query = this.value.replace(/^\s+|\s+$/g, ""); $("vlSearchClr").classList.toggle("hidden", !this.value); render(); });
             $("vlSearchClr").onclick = function () { $("vlSearch").value = ""; query = ""; this.classList.add("hidden"); render(); $("vlSearch").focus(); };
             $("vlNewCut").onclick = function () {
-                modal("Nom du nouveau couteau (ex : Flick xeno) :", { input: query || "" }).then(function (v) { if (newCut(v)) { render(); status("Couteau créé. Double clic sur un clip pour l'y mettre."); } });
+                var cat = curCat();
+                modal(cat ? "Nouveau couteau dans « " + cat + " » :" : "Nouveau couteau (choisis d'abord une catégorie pour l'y ranger) :", { input: query || "" }).then(function (v) { if (newCut(v, cat)) { render(); status("Couteau créé" + (cat ? " dans « " + cat + " »" : "") + ". Ouvre-le et glisse tes clips dedans."); } });
             };
             $("vlTrash").onclick = function () { setClipDel(!clipDel); };
             $("vlDelCancel").onclick = function () { setClipDel(false); };
@@ -2155,7 +2160,8 @@
             $("vlCut").onchange = function () {
                 if (this.value !== "__new") return;
                 var s = this;
-                modal("Nom du nouveau couteau :", { input: "" }).then(function (v) { var id = newCut(v); fillCutSelect(id); if (id) render(); s.value = id || ""; });
+                var cat = curCat();
+                modal(cat ? "Nouveau couteau dans « " + cat + " » :" : "Nom du nouveau couteau :", { input: "" }).then(function (v) { var id = newCut(v, cat); fillCutSelect(id); if (id) render(); s.value = id || ""; });
             };
             var zone = $("vlCard");
             zone.addEventListener("dragover", function (e) { e.preventDefault(); zone.classList.add("drop"); });
