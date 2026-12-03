@@ -1,8 +1,7 @@
-// AuraScript — panneau HTML (CEP)
 (function () {
     "use strict";
 
-    var VERSION = "3.8.8";
+    var VERSION = "3.8.9";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -11,12 +10,8 @@
     var $ = function (id) { return document.getElementById(id); };
     document.getElementById("version").textContent = "v" + VERSION;
 
-    // =====================================================================
-    // Pont vers After Effects (host.jsx)
-    // =====================================================================
-
-    function S(v) { return esc(JSON.stringify(String(v))); }          // chaîne simple
-    function J(v) { return esc(JSON.stringify(JSON.stringify(v))); }  // données JSON
+    function S(v) { return esc(JSON.stringify(String(v))); }
+    function J(v) { return esc(JSON.stringify(JSON.stringify(v))); }
     function esc(s) { return s.split(String.fromCharCode(0x2028)).join("\\u2028").split(String.fromCharCode(0x2029)).join("\\u2029"); }
 
     function extensionPath() {
@@ -33,7 +28,6 @@
         });
     }
 
-    // Appelle AuraAPI.fn(args...) dans After Effects et renvoie { ok, msg, data }
     function host(fn) {
         var args = Array.prototype.slice.call(arguments, 1).join(", ");
         var script = "(function(){try{if(typeof AuraAPI==='undefined')return '{\"ok\":false,\"msg\":\"AuraScript n\\'est pas encore chargé dans After Effects.\"}';" +
@@ -44,18 +38,12 @@
         });
     }
 
-    // Recharge la logique After Effects depuis le dossier de l'extension (utile après une mise à jour)
     function loadHost() {
         var p = extensionPath();
         if (!p) return Promise.resolve();
         return evalRaw("$.evalFile(" + S(p + "/host/host.jsx") + ")");
     }
 
-    // =====================================================================
-    // Messages, fenêtres
-    // =====================================================================
-
-    // message en bas des onglets : il s'efface tout seul après quelques secondes
     var statusT = 0, statusT2 = 0;
     function status(msg) {
         var el = $("status");
@@ -72,7 +60,6 @@
         return r;
     }
 
-    // Petite fenêtre : modal(texte, { input: "valeur par défaut", cancel: true }) -> Promise(valeur | true | null)
     function modal(text, opts) {
         opts = opts || {};
         return new Promise(function (resolve) {
@@ -80,7 +67,7 @@
             var inp = $("modalInput");
             if (opts.input !== undefined) { inp.classList.remove("hidden"); inp.value = opts.input || ""; inp.placeholder = opts.placeholder || ""; }
             else inp.classList.add("hidden");
-            var sel = $("modalSelect"), hasSel = !!opts.select;   // liste déroulante optionnelle : résultat { text, sel }
+            var sel = $("modalSelect"), hasSel = !!opts.select;
             $("modalSelRow").classList.toggle("hidden", !hasSel);
             if (hasSel) {
                 $("modalSelLabel").textContent = opts.selectLabel || "";
@@ -103,10 +90,6 @@
             inp.onkeydown = function (e) { if (e.key === "Enter") done(val()); if (e.key === "Escape") done(null); };
         });
     }
-
-    // =====================================================================
-    // Thème personnalisable (en haut à droite)
-    // =====================================================================
 
     var Theme = (function () {
         var THEMES = [
@@ -148,7 +131,7 @@
             document.body.classList.toggle("eco", eco);
             window.__eco = eco;
             showName();
-            var studio = st.style !== "neon" || eco;   // le mode économie utilise toujours le style sobre
+            var studio = st.style !== "neon" || eco;
             document.body.classList.toggle("studio", studio);
             var reduce = false; try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
             var on = !!st.anim && !reduce && !studio && !eco;
@@ -165,7 +148,6 @@
             window.__glowColor = gk > 0 && !studio && !eco ? "rgba(" + t.acc.join(",") + "," + Math.min(1, 0.75 * gk) + ")" : null;
             try { requestAnimationFrame(function () { drawEditor(); drawThumbs(); }); } catch (e) {}
         }
-        // boutons : sombres, couleur du thème ou couleur perso, avec opacité réglable
         function applyBtn(t) {
             var r = document.documentElement.style, c;
             if (st.btn === "theme") c = mix([20, 19, 26], t.acc, 0.38);
@@ -178,7 +160,6 @@
             r.setProperty("--btn-a", String(Math.max(0, Math.min(1, st.btnA / 100))));
             r.setProperty("--btn-text", lum > 0.62 && st.btnA > 45 ? "#15131c" : "#eceaf6");
         }
-        // fond : couleur du thème, couleur unie, dégradé ou image
         function fileUrl(p) { return "file:///" + encodeURI(String(p).replace(/\\/g, "/")).replace(/#/g, "%23").replace(/\?/g, "%3F"); }
         function applyBg() {
             var b = document.body.style;
@@ -192,11 +173,10 @@
                 b.backgroundSize = "cover"; b.backgroundPosition = "center"; b.backgroundRepeat = "no-repeat";
             }
         }
-        // position de chaque bouton dans le panneau : sert à décaler le passage de la lumière
         var plT = 0;
         function placeLights() {
             clearTimeout(plT);
-            if (!document.body.classList.contains("anim-on")) return;   // inutile sans les lumières animées (Studio / Économie)
+            if (!document.body.classList.contains("anim-on")) return;
             plT = setTimeout(function () {
                 var W = window.innerWidth || 1, H = window.innerHeight || 1;
                 Array.prototype.forEach.call(document.querySelectorAll(".btn, .tab, .card"), function (el) {
@@ -240,7 +220,6 @@
             $("thBtnA").value = st.btnA; $("thBtnAV").textContent = st.btnA + "%";
             $("thBgPick").textContent = st.bgImg ? "Image : " + st.bgImg.split(/[\\\/]/).pop() : "Choisir une image...";
         }
-        // nom en haut à gauche : mis à jour seul (sans redessiner tout le thème), sauvegarde différée
         function showName() {
             var nm = String(st.name || "").replace(/^\s+|\s+$/g, "") || "AuraScript";
             var el = $("brandName"); if (el && el.textContent !== nm) { el.textContent = nm; document.title = nm; }
@@ -315,10 +294,6 @@
         return { init: init };
     })();
 
-    // =====================================================================
-    // Onglets
-    // =====================================================================
-
     var tabs = document.querySelectorAll(".tab");
     function showPage(p) {
         for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle("active", tabs[i].getAttribute("data-page") === p);
@@ -329,10 +304,6 @@
         if (p === "presets") setTimeout(function () { try { $("fxSearch").focus(); } catch (e) {} }, 50);
     }
     for (var ti = 0; ti < tabs.length; ti++) tabs[ti].addEventListener("click", function () { showPage(this.getAttribute("data-page")); });
-
-    // =====================================================================
-    // OUTILS
-    // =====================================================================
 
     var ALIGN_TIPS = [["Haut gauche", "Haut centre", "Haut droite"], ["Milieu gauche", "Centre", "Milieu droite"], ["Bas gauche", "Bas centre", "Bas droite"]];
     (function buildAlign() {
@@ -377,7 +348,6 @@
     $("btnDuplicate").onclick = function () { host("duplicate").then(function (r) { showResult(r); }); };
     $("btnSolid").onclick = function () { Picker.close(); host("solid", J(Picker.value())).then(function (r) { showResult(r); }); };
 
-    // ---------- coller une image depuis le presse-papiers ----------
     var PasteImage = (function () {
         var IMG_OK = /\.(png|jpe?g|gif|bmp|tiff?|psd|tga|exr|ai|eps|pdf|svg|mp4|mov|m4v)$/i;
         var TIKTOK = /^https?:\/\/([a-z0-9-]+\.)*tiktok\.com\//i;
@@ -394,7 +364,6 @@
                 p.on("close", function (c) { resolve({ code: c, out: out, err: err }); });
             });
         }
-        // lit le presse-papiers Windows : image PNG (garde la transparence), fichier copié, image, ou texte (lien)
         function readClipboard(outPng) {
             var ps = [
                 "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing",
@@ -424,7 +393,6 @@
             }
             return find(base, 0);
         }
-        // convertit en PNG les formats qu'After Effects n'ouvre pas (webp, avif...)
         function ensureImportable(file) {
             if (IMG_OK.test(file)) return Promise.resolve(file);
             var ff = ffmpegPath();
@@ -435,7 +403,6 @@
                 return out;
             });
         }
-        // ---- vidéo TikTok (yt-dlp, téléchargé une seule fois) ----
         function toolsDir() { var d = path.join(process.env.APPDATA || os.homedir(), "AuraScript", "tools"); fs.mkdirSync(d, { recursive: true }); return d; }
         function ytdlp() { return path.join(toolsDir(), "yt-dlp.exe"); }
         function ensureYtdlp() {
@@ -467,10 +434,8 @@
                 p.on("close", function (c) { resolve({ code: c, out: out }); });
             });
         }
-        // on garde le lien a cote de la video : l'extraction audio pourra recuperer le son original en haute qualite
         function saveLink(file, url) { try { fs.writeFileSync(file.replace(/\.[^.]+$/, "") + ".url.txt", String(url), "utf8"); } catch (e) {} }
         function readLink(file) { try { var u = fs.readFileSync(file.replace(/\.[^.]+$/, "") + ".url.txt", "utf8").trim(); return /^https?:\/\//.test(u) ? u : null; } catch (e) { return null; } }
-        // telecharge la meilleure piste audio disponible pour ce lien (sans la video)
         function bestAudio(url, base) {
             if (!fs.existsSync(ytdlp())) return Promise.resolve(null);
             var dir = path.dirname(base), name = path.basename(base) + "_src";
@@ -500,7 +465,6 @@
                 return runYtdlp(exe, args).then(function (r) {
                     var f = find();
                     if (r.code === 0 && f) { saveLink(f, url); return f; }
-                    // TikTok change souvent : on met yt-dlp à jour puis on réessaie une fois
                     status("Mise à jour de yt-dlp...");
                     return runYtdlp(exe, ["-U"]).then(function () { return runYtdlp(exe, args); }).then(function (r2) {
                         var f2 = find();
@@ -554,7 +518,6 @@
                 if (m) modal(m, { cancel: false });
             });
         }
-        // case « lien TikTok » + bouton Entrée
         var ttBusy = false;
         function tiktok() {
             if (ttBusy) return;
@@ -571,9 +534,6 @@
                 if (m) modal(m, { cancel: false });
             }).then(function () { ttBusy = false; box.disabled = false; btn.disabled = false; });
         }
-        // extraire l'audio : copie du calque en audio seul, directement dans la timeline (aucun fichier créé)
-        // extraire l'audio en MP3 : le son de la vidéo devient un calque MP3 juste en dessous
-        // (le fichier est rangé dans le dossier d'AuraScript, rien sur le Bureau ni dans Téléchargements)
         function extractAudio() {
             var ff = (fs && cp) ? ffmpegPath() : null;
             if (!ff) { host("splitAudio").then(function (r) { showResult(r); }); return; }
@@ -588,7 +548,6 @@
                     var base = path.join(dir, path.basename(v.path).replace(/\.[^.]+$/, "").replace(/[^\w\-]+/g, "_").slice(0, 60) + "_" + stamp());
                     status("Extraction du son en MP3" + (list.length > 1 ? " (" + i + "/" + list.length + ")" : "") + "...");
                     var mp3 = base + ".mp3", link = readLink(v.path), srcAudio = null;
-                    // TikTok : on reprend le son original en meilleure qualite (la piste de la video est souvent tres compressee)
                     (link ? (status("R\u00e9cup\u00e9ration du son original en haute qualit\u00e9..."), bestAudio(link, base)) : Promise.resolve(null)).then(function (src) {
                         srcAudio = src;
                         status("Conversion en MP3 haute qualit\u00e9...");
@@ -596,7 +555,7 @@
                     }).then(function (x) {
                         if (srcAudio) { try { fs.unlinkSync(srcAudio); } catch (e) {} }
                         if (x.code === 0 && fs.existsSync(mp3)) return mp3;
-                        var wav = base + ".wav";   // si le MP3 n'est pas disponible : WAV
+                        var wav = base + ".wav";
                         return spawnText(ff, ["-hide_banner", "-loglevel", "error", "-y", "-i", v.path, "-vn", "-c:a", "pcm_s16le", wav]).then(function (y) {
                             if (y.code === 0 && fs.existsSync(wav)) return wav;
                             throw new Error(String(x.err || y.err || "").slice(-300));
@@ -620,7 +579,6 @@
     $("btnSlower").onclick = function () { host("speed", 0.5).then(function (r) { showResult(r); }); };
     $("ttUrl").addEventListener("keydown", function (e) { if (e.key === "Enter") PasteImage.tiktok(); });
 
-    // ---------- onglet PRESETS ----------
     var Fx = (function () {
         var lib = { items: [], folders: [] }, closed = {}, delMode = false, picked = {};
         function file() { return path.join(process.env.APPDATA || os.homedir(), "AuraScript", "fx-presets.json"); }
@@ -641,7 +599,6 @@
             });
             return out;
         }
-        // un dossier ajouté : chaque sous-dossier devient une catégorie
         function addFolder(dir, quiet) {
             var found = scan(dir, 0, []), added = 0, base = path.basename(dir);
             found.forEach(function (f) {
@@ -719,7 +676,6 @@
             });
             updateDelBar();
         }
-        // mode suppression : la poubelle, puis on clique sur les presets à retirer
         function updateDelBar() {
             var n = Object.keys(picked).length;
             $("fxDelInfo").textContent = n ? n + " preset(s) sélectionné(s)" : "Clique sur les presets à supprimer";
@@ -780,17 +736,12 @@
     })();
     Fx.init();
 
-    // =====================================================================
-    // EDGE DETECT TEXT (onglet Texte) : presets "contours + texte + cache"
-    // fichier : %APPDATA%\AuraScript\edge-text.json  { texts: [...], presets: [...] }
-    // =====================================================================
     var Edge = (function () {
         var data = null, editId = null, delMode = false, picked = {}, last = null;
         function file() { return path.join(process.env.APPDATA || os.homedir(), "AuraScript", "edge-text.json"); }
         function load() {
             try { data = JSON.parse(fs.readFileSync(file(), "utf8")); } catch (e) { data = null; }
             if (!data || !Array.isArray(data.presets)) data = { presets: [] };
-            // seuls TES presets (.ffx) sont gardés
             var n = data.presets.length;
             data.presets = data.presets.filter(function (p) { return p && p.ffx; });
             if (n !== data.presets.length) save();
@@ -806,7 +757,6 @@
         }
         function base(f) { return path.basename(f || "").replace(/\.ffx$/i, ""); }
 
-        // ---- application : ton preset sur la vidéo + le cache choisi dans la liste ----
         function apply(p) {
             last = p.id; render();
             status("Application de « " + p.name + " »...");
@@ -817,7 +767,6 @@
             });
         }
 
-        // ---- listes "Vidéo" et "Cache" : calques de la compo active (comme le menu Cache d'AE) ----
         var busy = false;
         function fill(sel, first, items) {
             var keep = sel.value;
@@ -829,7 +778,7 @@
         var lastRefresh = 0;
         function refreshLayers(force) {
             if (busy) return;
-            if (force !== true && Date.now() - lastRefresh < 2000) return;   // au plus une fois toutes les 2 s
+            if (force !== true && Date.now() - lastRefresh < 2000) return;
             if (document.hidden) return;
             busy = true; lastRefresh = Date.now();
             host("edgeLayers").then(function (r) {
@@ -840,7 +789,6 @@
             }, function () { busy = false; });
         }
 
-        // ---- liste des presets ----
         function render() {
             var box = $("edList"); box.innerHTML = "";
             if (!data.presets.length) { box.innerHTML = '<div class="fx-empty">Aucun preset pour le moment. Clique sur « + » pour ajouter un de tes presets .ffx.</div>'; return; }
@@ -860,7 +808,6 @@
             });
         }
 
-        // ---- formulaire "+" (ajout) / clic droit (modification) ----
         function openForm(p) {
             if (delMode) setDel(false);
             editId = p ? p.id : null;
@@ -892,10 +839,9 @@
             p.name = name; p.ffx = ffx;
             delete p.text; delete p.matte; delete p.width; delete p.invert; delete p.blend;
             save(); closeForm(); render();
-            apply(p);   // le nouveau preset s'applique tout de suite sur la vidéo
+            apply(p);
         }
 
-        // ---- suppression ----
         function updDel() {
             var n = Object.keys(picked).length;
             $("edDelInfo").textContent = n ? n + " preset(s) sélectionné(s)" : "Clique sur les presets à supprimer";
@@ -914,7 +860,6 @@
             $("edRefresh").onclick = function () { refreshLayers(true); };
             try { $("edPrecomp").checked = localStorage.getItem("aura.edPrecomp") === "1"; } catch (e) {}
             $("edPrecomp").onchange = function () { try { localStorage.setItem("aura.edPrecomp", this.checked ? "1" : "0"); } catch (e) {} };
-            // pas de rafraîchissement au survol (ça interrogeait After Effects en boucle et le faisait ramer)
             var tb = document.querySelector('.tab[data-page="intro"]'); if (tb) tb.addEventListener("click", function () { if (!window.__eco) refreshLayers(); });
             $("edAdd").onclick = function () { if (!$("edForm").classList.contains("hidden") && !editId) closeForm(); else openForm(null); };
             $("edCancel").onclick = closeForm;
@@ -937,7 +882,6 @@
     })();
     Edge.init();
 
-    // ---------- sélecteur de couleur (thème sombre) ----------
     var Picker = (function () {
         var hsv = [0, 0, 0], pop = $("picker"), sv = $("pkSV"), hue = $("pkHue"), hexIn = $("pkHex"), sw = $("solidSwatch");
         var PRESETS = ["#000000", "#FFFFFF", "#FF0000", "#FF7A00", "#FFD400", "#00C853", "#00B0FF", "#2962FF", "#AA00FF", "#FF4081"];
@@ -1009,10 +953,6 @@
         return { value: value, close: close };
     })();
 
-    // =====================================================================
-    // INTRO : paroles, presets, casse
-    // =====================================================================
-
     var lyricsBox = $("lyrics");
     try { lyricsBox.value = localStorage.getItem("aura.lyrics") || ""; } catch (e) {}
     lyricsBox.addEventListener("input", function () { try { localStorage.setItem("aura.lyrics", lyricsBox.value); } catch (e) {} });
@@ -1050,10 +990,6 @@
     $("btnUpper").onclick = function () { host("textCase", true).then(function (r) { showResult(r); }); };
     $("btnLower").onclick = function () { host("textCase", false).then(function (r) { showResult(r); }); };
 
-    // =====================================================================
-    // COURBE : bibliothèque + éditeur
-    // =====================================================================
-
     var MY_LIB = "Mes courbes";
     var lib = [];
     var cur = defaultCurve();
@@ -1084,7 +1020,6 @@
         return [a * p0[0] + b * p1[0] + cc * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + cc * p2[1] + d * p3[1]];
     }
 
-    // ---------- dessin ----------
     var YMIN = -0.25, YMAX = 1.25;
     function mapper(w, h, pad) {
         return {
@@ -1166,7 +1101,6 @@
         return t;
     }
 
-    // shift : la poignée reste droite, sur la ligne horizontale de sa clé (comme Flow)
     function dragTo(target, px, py, m, straight) {
         var X = m.ux(px), Y = clamp(m.uy(py), YMIN - 0.5, YMAX + 0.5);
         if (target.kind === "mid") { cur.mid[0] = clamp(X, 0.05, 0.95); cur.mid[1] = clamp(Y, -1, 2); fixThree(cur); return; }
@@ -1180,7 +1114,6 @@
         else { b[2] = round4(nx); b[3] = straight ? 1 : round4(ny); }
     }
 
-    // glisser les poignées : le pointeur est « capturé », la poignée se lâche toujours au relâchement
     (function editorEvents() {
         var cv = $("editor"), raf = 0;
         function local(e) { var r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top, r.width, r.height]; }
@@ -1235,11 +1168,9 @@
     $("keys2").onclick = function () { setKeys(2); };
     $("keys3").onclick = function () { setKeys(3); };
 
-    // ---------- vignettes ----------
     function renderThumbs() {
         var box = $("thumbs");
         box.innerHTML = "";
-        // tri : d'abord les courbes à 2 clés, puis celles à 3 clés, chacune sous son titre
         var groups = [[2, lib.filter(function (c) { return c.keys !== 3; })], [3, lib.filter(function (c) { return c.keys === 3; })]];
         groups.forEach(function (gr) {
             if (!gr[1].length) return;
@@ -1267,7 +1198,6 @@
         $("libCount").textContent = lib.length + " courbe(s)";
     }
 
-    // dessine les mini-courbes (seulement si l'onglet est visible : sinon leur taille est nulle)
     function drawThumbs() {
         var box = $("thumbs");
         if (!box.offsetParent) return;
@@ -1276,7 +1206,7 @@
             if (!cv || !d._curve) return;
             var f = fitCanvas(cv), sel = d.classList.contains("sel");
             f.g.clearRect(0, 0, f.w, f.h);
-            var dark = sel && !document.body.classList.contains("studio");   // vignette sélectionnée : fond blanc en Néon, sombre en Studio
+            var dark = sel && !document.body.classList.contains("studio");
             drawCurve(f.g, d._curve, mapper(f.w, f.h, 5), dark ? "#111" : "#e8e8e8", 1.4, true, dark ? "#777" : "#555");
         });
     }
@@ -1325,17 +1255,13 @@
         });
     };
 
-    // =====================================================================
-    // Détection des paroles (Whisper + ffmpeg, en arrière-plan via Node)
-    // =====================================================================
-
     var Detect = (function () {
         var L = window.LyricsCore;
         var BIN_URL = "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.2/whisper-bin-x64.zip";
         var FF_URLS = ["https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-win64-lgpl-shared-9.0.zip",
                        "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip"];
         var MODEL = { name: "ggml-small-q5_1.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin", size: 190085487, min: 180000000, dtw: "small" };
-        var running = null; // { procs: [], cancelled }
+        var running = null;
 
         function whDir() { return path.join(process.env.APPDATA || os.homedir(), "AuraScript", "whisper"); }
         function exists(p) { try { fs.accessSync(p); return true; } catch (e) { return false; } }
@@ -1393,7 +1319,6 @@
 
         function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch (e) { try { fs.rmdirSync(p, { recursive: true }); } catch (e2) {} } }
 
-        // on ne garde que le nécessaire (whisper-cli + DLL, ffmpeg + DLL)
         function cleanup() {
             var exe = whisperExe();
             if (exe) fs.readdirSync(path.dirname(exe)).forEach(function (n) { if (!/^(whisper-cli\.exe|whisper\.dll|ggml[\w\-]*\.dll)$/i.test(n)) rmrf(path.join(path.dirname(exe), n)); });
@@ -1565,10 +1490,6 @@
 
     $("btnDetect").onclick = function () { Detect.start(); };
 
-    // =====================================================================
-    // Mises à jour automatiques (depuis GitHub)
-    // =====================================================================
-
     var REMOTE = "https://raw.githubusercontent.com/auragpro/AuraScript/main/cep/";
     var API = "https://api.github.com/repos/auragpro/AuraScript/contents/cep/";
     var pending = null;
@@ -1579,8 +1500,6 @@
         return false;
     }
 
-    // lit un fichier en ligne : d'abord l'API GitHub (jamais en retard), sinon le lien direct
-    // lecture via Node (pas de limite de l'API GitHub, pas de cache) en suivant les redirections
     function nodeGet(url, hops, extra) {
         return new Promise(function (resolve, reject) {
             var https; try { https = nodeRequire("https"); } catch (e) { reject(e); return; }
@@ -1599,7 +1518,6 @@
             req.setTimeout(20000, function () { req.destroy(new Error("délai dépassé")); });
         });
     }
-    // dernier commit publié : on lit les fichiers de CE commit précis → jamais l'ancienne version en cache
     var headSha = null;
     function getSha() {
         if (!nodeRequire) return Promise.resolve(null);
@@ -1680,23 +1598,15 @@
         $("bannerOk").onclick = function () { $("banner").classList.add("hidden"); };
     }
 
-    // =====================================================================
-    // Clé d'accès : le panneau reste verrouillé tant qu'une clé valide n'a pas été entrée.
-    // Chaque clé est liée à UN seul PC : keys.json contient l'empreinte SHA-256 de « clé + code PC »,
-    // donc une clé donnée à quelqu'un d'autre ne marche pas sur son ordinateur.
-    // =====================================================================
     var Lock = (function () {
-        // registre en ligne des clés (Google Apps Script) : une clé s'active sur le 1er PC qui l'entre, puis refuse les autres
         var LIC_URL = "https://script.google.com/macros/s/AKfycbwMWALMntIEasC5AYYsxz_K8YLWGGSRvQ4DJujTIch1H9q0dFEgQKZODJGfopWxIDY-kA/exec";
         function norm(k) { return String(k || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^(AURA)?(.{4})(.{4})(.{4})$/, "AURA-$2-$3-$4"); }
-        // identifiant interne de cet ordinateur (pas besoin de le montrer à l'utilisateur)
         function pcId() {
             var src = "?";
             try { var o = nodeRequire("os"); src = String(o.hostname()).toLowerCase() + "|" + String(o.userInfo().username).toLowerCase() + "|" + process.platform; } catch (e) {}
             try { return nodeRequire("crypto").createHash("sha256").update("aurapc:" + src, "utf8").digest("hex").slice(0, 16); } catch (e2) { return src; }
         }
         var PC = pcId();
-        // demande au registre : { ok: true } ou { ok: false, msg }. En cas de souci réseau : { net: true }
         function ask(k) {
             var url = LIC_URL + "?key=" + encodeURIComponent(k) + "&pc=" + encodeURIComponent(PC) + "&t=" + Date.now();
             var p = nodeRequire ? nodeGet(url) : fetch(url, { cache: "no-store" }).then(function (r) { return r.text(); });
@@ -1727,21 +1637,15 @@
             var k = "", okd = false;
             try { k = localStorage.getItem("aura.key") || ""; okd = localStorage.getItem("aura.keyok") === "1"; } catch (e) {}
             if (!k || !okd) { forget(); lock(""); return; }
-            unlock();   // clé déjà activée sur ce PC : accès direct, même hors ligne
-            // vérification discrète en arrière-plan (clé supprimée du registre = accès retiré)
+            unlock();
             setTimeout(function () { ask(k).then(function (r) { if (!r.net && !r.ok) { forget(); lock("Ta clé n'est plus valide."); } }); }, 4000);
         }
         return { init: init };
     })();
     Lock.init();
 
-
-    // =====================================================================
-    // VALO : banque de clips Valorant, courbe de vélocité globale, pose sur les marqueurs
-    // fichier : %APPDATA%\AuraScript\valo-clips.json  { clips: [ { id, name, path, tags[], remap, points[] } ] }
-    // =====================================================================
     var Valo = (function () {
-        var CATS = [];   // catégories : modifiables (+ / poubelle), enregistrées avec les clips
+        var CATS = [];
         var openCut = null, data = { clips: [], cuts: [] }, filter = "TOUT", catDel = false, clipDel = false, picked = {}, query = "", closed = {};
         var dlgClip = null, dlgNew = null, dlgTags = {}, dlgPts = [], clickT = 0, curId = "", fps = 60;
         var ROOT = path.join(process.env.APPDATA || os.homedir(), "AuraScript");
@@ -1758,7 +1662,6 @@
         function uid(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
         function cutName(id) { for (var i = 0; i < data.cuts.length; i++) if (data.cuts[i].id === id) return data.cuts[i].name; return ""; }
 
-        // ---- courbe globale : sélecteur en images ----
         function curCurve() { for (var i = 0; i < lib.length; i++) if (lib[i].id === curId) return lib[i]; return null; }
         function thumb(cv, c, sel) {
             var f = fitCanvas(cv); f.g.clearRect(0, 0, f.w, f.h);
@@ -1800,7 +1703,6 @@
             host("valoApplyCurve", J(c)).then(function (r) { showResult(r); });
         }
 
-        // ---- filtres (catégories) ----
         function renderFilters() {
             var f = $("vlFilters"); f.innerHTML = "";
             if (filter !== "TOUT" && CATS.indexOf(filter) < 0) filter = "TOUT";
@@ -1836,9 +1738,6 @@
         }
         var TRASH = '<svg viewBox="0 0 16 16" width="10" height="10"><path fill="currentColor" d="M6 1.5h4l.5 1H14v1.5H2V2.5h3.5zM3.2 5h9.6l-.7 9.1c-.05.8-.7 1.4-1.5 1.4H5.4c-.8 0-1.45-.6-1.5-1.4z"/></svg>';
 
-        // ---- liste : couteaux (groupes de clips du même cut) ----
-        // points effectifs = points placés + dernier point auto (N images avant la fin)
-        // réglage global : la keyframe de fin est ajoutée seulement à la pose du clip dans AE
         function endOff() { if (!$("vlEndAuto").checked) return null; var n = parseInt($("vlEndOff").value, 10); return isNaN(n) || n < 0 ? 0 : n; }
         function needPts() { return 2; }
         function clipPts(c) { return (c.points || []).slice(); }
@@ -1852,16 +1751,15 @@
             var th = document.createElement("div"); th.className = "vl-th";
             var dot = document.createElement("span"); dot.className = "vl-dot" + (ready ? " ok" : ""); th.appendChild(dot);
             b.appendChild(th); b.appendChild(nm); b.appendChild(sub);
-            thumbFor(c, function (src) { var im = new Image(); im.onload = function () { th.insertBefore(im, dot); }; im.src = src; });
+            thumbFor(c, function (src) { var im = new Image(); im.decoding = "async"; im.onload = function () { th.insertBefore(im, dot); }; im.src = src; });
             b.addEventListener("click", function () {
                 if (clipDel) { if (picked[c.id]) delete picked[c.id]; else picked[c.id] = true; b.classList.toggle("picked", !!picked[c.id]); updDel(); return; }
                 clearTimeout(clickT);
-                clickT = setTimeout(function () { if (ready || !c.remap) insert(c); else openDlg(c); }, 260);   // on attend : c'est peut-être un double clic
+                clickT = setTimeout(function () { if (ready || !c.remap) insert(c); else openDlg(c); }, 260);
             });
             b.addEventListener("dblclick", function () { if (clipDel) return; clearTimeout(clickT); openDlg(c); });
             return b;
         }
-        // carte d'un couteau : image du 1er clip, clic = ouvrir le couteau
         function cutCard(k, clips) {
             var b = document.createElement("button"); b.className = "btn ed-item vl-item vl-cutcard" + (clipDel ? " deletable" : "");
             var th = document.createElement("div"); th.className = "vl-th";
@@ -1870,7 +1768,7 @@
             var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = clipDel ? "Clic : supprimer ce couteau" : clips.length + " clip" + (clips.length > 1 ? "s" : "");
             b.appendChild(th); b.appendChild(nm); b.appendChild(sub);
             var first = clips[0] || data.clips.filter(function (x) { return x.cut === k.id; })[0];
-            if (first) thumbFor(first, function (src) { var im = new Image(); im.onload = function () { th.insertBefore(im, cnt); }; im.src = src; });
+            if (first) thumbFor(first, function (src) { var im = new Image(); im.decoding = "async"; im.onload = function () { th.insertBefore(im, cnt); }; im.src = src; });
             b.title = clipDel ? "Supprimer le couteau « " + k.name + " »" : "Ouvrir « " + k.name + " »";
             b.onclick = function () {
                 if (!clipDel) { openCut = k.id; render(); $("vlList").scrollIntoView && $("vlCard").scrollIntoView({ block: "start" }); return; }
@@ -1890,7 +1788,7 @@
             var q = query.toLowerCase();
             var list = data.clips.filter(function (x) { return filter === "TOUT" || x.tags.indexOf(filter) >= 0; });
             if (openCut && !cutName(openCut)) openCut = null;
-            if (openCut) {   // intérieur d'un couteau
+            if (openCut) {
                 var inside = list.filter(function (x) { return x.cut === openCut; });
                 var head = document.createElement("div"); head.className = "vl-open-head";
                 var back = document.createElement("button"); back.className = "btn small"; back.textContent = "← Couteaux"; back.onclick = function () { openCut = null; render(); };
@@ -1902,7 +1800,6 @@
                 return;
             }
             if (!data.clips.length && !data.cuts.length) { box.innerHTML = '<div class="fx-empty">Aucun clip. Clique sur « + » ou glisse tes vidéos ici.</div>'; return; }
-            // avec une catégorie choisie : seulement les couteaux qui ont des clips de cette catégorie
             var cuts = data.cuts.filter(function (k) { return (!q || k.name.toLowerCase().indexOf(q) >= 0) && (filter === "TOUT" || k.cat === filter || list.some(function (x) { return x.cut === k.id; })); });
             var loose = list.filter(function (x) { return !x.cut || !cutName(x.cut); });
             if (q) loose = loose.filter(function (x) { return x.name.toLowerCase().indexOf(q) >= 0; });
@@ -1918,7 +1815,6 @@
             if (!cuts.length && !loose.length) box.innerHTML = '<div class="fx-empty">' + (q ? 'Aucun couteau ne correspond à « ' + query.replace(/</g, "") + ' ».' : 'Aucun clip dans « ' + filter.replace(/</g, "") + ' ».') + '</div>';
         }
 
-        // ---- miniatures : une image du clip (ffmpeg, en cache, une à la fois) ----
         var thQ = [], thBusy = false, thMem = {};
         function thumbFor(c, cb) {
             if (thMem[c.path]) { cb(thMem[c.path]); return; }
@@ -1937,11 +1833,10 @@
             if (fs.existsSync(out)) { done(true); return; }
             thBusy = true;
             try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
-            function grab(ss) { return run(ff, ["-hide_banner", "-y", "-ss", ss, "-i", c.path, "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "5", out]); }
+            function grab(ss) { return run(ff, ["-hide_banner", "-y", "-threads", "1", "-ss", ss, "-i", c.path, "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "5", out]); }
             grab("1").then(function (r) { return (r.code === 0 && fs.existsSync(out)) ? r : grab("0"); }).then(function (r) { done(r.code === 0 && fs.existsSync(out)); });
         }
 
-        // ---- suppression de clips (poubelle) ----
         function updDel() {
             var n = Object.keys(picked).length;
             $("vlDelInfo").textContent = n ? n + " clip(s) sélectionné(s)" : "Clique sur les clips à supprimer";
@@ -1953,13 +1848,11 @@
             updDel(); render();
         }
 
-        // ---- pose entre les marqueurs ----
         function insert(c) {
             status("Pose de « " + c.name + " »...");
             host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { showResult(r); });
         }
 
-        // ---- aperçu fluide : petite copie légère de la vidéo (chaque image est une image clé → lecture et image par image sans lag) ----
         var ffEnc = null;
         function ffmpeg() {
             function find(dir, d) {
@@ -2005,7 +1898,7 @@
                 if (fs.existsSync(out)) return out;
                 fs.mkdirSync(dir, { recursive: true });
                 $("vlProxy").textContent = "Préparation de l'aperçu fluide…";
-                return run(ff, ["-hide_banner", "-y", "-i", c.path, "-an", "-vf", "scale=-2:'min(480,ih)'"].concat(enc.a, [out + ".part" + enc.ext])).then(function (r) {
+                return run(ff, ["-hide_banner", "-y", "-threads", "2", "-i", c.path, "-an", "-vf", "scale=-2:'min(480,ih)'"].concat(enc.a, [out + ".part" + enc.ext])).then(function (r) {
                     var m = /(\d+(?:\.\d+)?) fps/.exec(r.err || ""); if (m) c.fps = parseFloat(m[1]);
                     if (r.code !== 0) { try { fs.unlinkSync(out + ".part" + enc.ext); } catch (e) {} return null; }
                     fs.renameSync(out + ".part" + enc.ext, out);
@@ -2014,7 +1907,6 @@
             }).catch(function () { return null; });
         }
 
-        // ---- éditeur : aperçu vidéo + points du time remap ----
         function vid() { return $("vlVid"); }
         function fmt(t) { return (Math.round(t * 100) / 100).toFixed(2) + " s"; }
         function syncTime() {
@@ -2032,8 +1924,6 @@
             });
             $("vlUndoPt").disabled = !dlgPts.length;
         }
-        // graphe façon « valeur du remappage temporel » d'AE : temps en X, image du clip en Y.
-        // Les points gardent l'ordre où tu les as placés : un point placé plus tôt dans le clip = la courbe redescend (reverse).
         function bezAt(s, u) { var a = 3 * (1 - u) * (1 - u) * u, b = 3 * (1 - u) * u * u, c = u * u * u; return [a * s[0] + b * s[2] + c, a * s[1] + b * s[3] + c]; }
         function drawGraph() {
             var cv = $("vlGraph"); if (!cv.offsetParent) return;
@@ -2045,7 +1935,7 @@
             var pts = dlgPts, n = pts.length;
             if (n < 2) { g.fillStyle = "#8d8d96"; g.font = "11px Segoe UI, sans-serif"; g.textAlign = "center"; g.fillText(n ? "Ajoute encore un point" : "Place tes points avec « + Point ici »", W / 2, H / 2); return; }
             var lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), span = (hi - lo) || 1;
-            var pen = endOff() !== null && n >= 3 ? 0.85 : null;   // l'avant-dernière clé est proche de la fin du clip
+            var pen = endOff() !== null && n >= 3 ? 0.85 : null;
             function X(i) { var u = pen === null ? i / (n - 1) : (i === n - 1 ? 1 : pen * i / (n - 2)); return P + (W - 2 * P) * u; }
             function Y(v) { return H - P - (H - 2 * P) * (v - lo) / span; }
             var c = curCurve(), acc = getComputedStyle(document.body).getPropertyValue("--acc-rgb").trim() || "200,190,255";
@@ -2072,7 +1962,6 @@
             s.value = sel && cutName(sel) ? sel : "";
         }
         function curCat() { return filter !== "TOUT" ? filter : null; }
-        // fenêtre « Nouveau » : le nom + la liste des catégories où le ranger
         function askCut(name) {
             var opts = [{ value: "", label: "— Aucune catégorie —" }].concat(CATS.map(function (c) { return { value: c, label: c }; }));
             return modal("Nouveau couteau", { input: name, placeholder: "Nom (ex : Mystbloom)", select: opts, selectLabel: "Ranger dans", selected: curCat() || "" }).then(function (r) {
@@ -2126,22 +2015,21 @@
         function saveDlg() {
             var tags = CATS.filter(function (t) { return dlgTags[t]; }), remap = $("vlRemap").checked, cut = $("vlCut").value || null;
             if (cut === "__new") cut = null;
-            var ko = cutObj(cut); if (ko && ko.cat && tags.indexOf(ko.cat) < 0) tags.push(ko.cat);   // un clip mis dans un couteau prend sa catégorie
+            var ko = cutObj(cut); if (ko && ko.cat && tags.indexOf(ko.cat) < 0) tags.push(ko.cat);
             if (dlgNew) {
                 dlgNew.forEach(function (f) { data.clips.push({ id: uid("v"), name: f.name, path: f.path, tags: tags, cut: cut, remap: remap, points: [] }); });
                 save(); var n = dlgNew.length, one = n === 1 ? data.clips[data.clips.length - 1] : null; closeDlg(); render();
                 status(n + " clip(s) ajouté(s)." + (remap ? " Double clic sur un clip pour placer ses points." : ""));
-                if (one && remap) openDlg(one);   // un seul clip : on passe direct au placement des points
+                if (one && remap) openDlg(one);
                 return;
             }
             var c = dlgClip; if (!c) return closeDlg();
             c.name = $("vlName").value.replace(/^\s+|\s+$/g, "") || c.name; c.tags = tags; c.remap = remap; c.cut = cut;
-            c.points = dlgPts.slice();   // ordre conservé (permet les reverses)
+            c.points = dlgPts.slice();
             if (remap && dlgPts.length < 2) { modal("Place au moins 2 points (ex : début, moment voulu, reverse).", { cancel: false }); return; }
             save(); closeDlg(); render(); status("« " + c.name + " » enregistré.");
         }
 
-        // ---- glisser-déposer de vidéos depuis l'explorateur ----
         function droppedPaths(e) {
             var out = [], dt = e.dataTransfer, i;
             for (i = 0; i < (dt.files || []).length; i++) if (dt.files[i].path) out.push(dt.files[i].path);
@@ -2161,7 +2049,8 @@
             $("vlImport").onclick = function () {
                 host("valoPick").then(function (r) { if (r && r.ok && r.data && r.data.length) openDlg(null, r.data); });
             };
-            $("vlSearch").addEventListener("input", function () { openCut = null; query = this.value.replace(/^\s+|\s+$/g, ""); $("vlSearchClr").classList.toggle("hidden", !this.value); render(); });
+            var sT = 0;
+            $("vlSearch").addEventListener("input", function () { var el = this; $("vlSearchClr").classList.toggle("hidden", !el.value); clearTimeout(sT); sT = setTimeout(function () { openCut = null; query = el.value.replace(/^\s+|\s+$/g, ""); render(); }, 150); });
             $("vlSearchClr").onclick = function () { $("vlSearch").value = ""; query = ""; this.classList.add("hidden"); render(); $("vlSearch").focus(); };
             $("vlNewCut").onclick = function () {
                 askCut(query || "").then(function (r) { if (r && r.id) { render(); status("Couteau créé" + (r.cat ? " dans « " + r.cat + " »" : "") + ". Ouvre-le et glisse tes clips dedans."); } });
@@ -2228,12 +2117,7 @@
     })();
     Valo.init();
 
-    // =====================================================================
-    // Démarrage
-    // =====================================================================
-
     Theme.init();
-    // After Effects charge déjà host.jsx à l'ouverture du panneau : on ne le recharge que s'il manque
     evalRaw("typeof AuraAPI").then(function (t) { return String(t) === "undefined" ? loadHost() : null; }, function () { return loadHost(); }).then(function () {
         refreshPresets();
         loadLib();
@@ -2245,7 +2129,6 @@
     showNotes();
     setTimeout(checkUpdate, 800);
 
-    // perf : quand le panneau n'est pas utilisé (souris ailleurs, AE en arrière-plan), toutes les animations sont mises en pause
     (function () {
         var t = 0;
         function idle(on) { clearTimeout(t); if (on) t = setTimeout(function () { document.body.classList.add("idle"); }, 1500); else document.body.classList.remove("idle"); }
