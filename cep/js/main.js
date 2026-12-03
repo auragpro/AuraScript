@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.8.2";
+    var VERSION = "3.8.3";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1572,12 +1572,14 @@
 
     // lit un fichier en ligne : d'abord l'API GitHub (jamais en retard), sinon le lien direct
     // lecture via Node (pas de limite de l'API GitHub, pas de cache) en suivant les redirections
-    function nodeGet(url, hops) {
+    function nodeGet(url, hops, extra) {
         return new Promise(function (resolve, reject) {
             var https; try { https = nodeRequire("https"); } catch (e) { reject(e); return; }
-            var req = https.get(url, { headers: { "User-Agent": "AuraScript", "Cache-Control": "no-cache" } }, function (res) {
+            var hd = { "User-Agent": "AuraScript", "Cache-Control": "no-cache" };
+            if (extra) for (var hk in extra) hd[hk] = extra[hk];
+            var req = https.get(url, { headers: hd }, function (res) {
                 if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && (hops || 0) < 5) {
-                    res.resume(); resolve(nodeGet(new URL(res.headers.location, url).toString(), (hops || 0) + 1)); return;
+                    res.resume(); resolve(nodeGet(new URL(res.headers.location, url).toString(), (hops || 0) + 1, extra)); return;
                 }
                 if (res.statusCode !== 200) { res.resume(); reject(new Error("HTTP " + res.statusCode)); return; }
                 var chunks = [];
@@ -1588,7 +1590,20 @@
             req.setTimeout(20000, function () { req.destroy(new Error("délai dépassé")); });
         });
     }
+    // dernier commit publié : on lit les fichiers de CE commit précis → jamais l'ancienne version en cache
+    var headSha = null;
+    function getSha() {
+        if (!nodeRequire) return Promise.resolve(null);
+        return nodeGet("https://api.github.com/repos/auragpro/AuraScript/commits/main?t=" + Date.now(), 0, { Accept: "application/vnd.github.sha" })
+            .then(function (t) { t = String(t).trim(); headSha = /^[0-9a-f]{40}$/.test(t) ? t : null; return headSha; }, function () { headSha = null; return null; });
+    }
     function getRemote(f) {
+        if (nodeRequire && headSha) {
+            return nodeGet("https://raw.githubusercontent.com/auragpro/AuraScript/" + headSha + "/cep/" + f).catch(function () { return getRemoteOld(f); });
+        }
+        return getRemoteOld(f);
+    }
+    function getRemoteOld(f) {
         if (nodeRequire) {
             return nodeGet("https://github.com/auragpro/AuraScript/raw/refs/heads/main/cep/" + f + "?t=" + Date.now()).catch(function () { return getRemoteWeb(f); });
         }
@@ -1609,7 +1624,7 @@
     function checkUpdate() {
         $("update").textContent = "Vérification...";
         $("btnUpdate").classList.add("hidden");
-        getRemote("version.json").then(function (txt) {
+        getSha().then(function () { return getRemote("version.json"); }).then(function (txt) {
             var info = JSON.parse(txt);
             if (!versionNewer(info.version, VERSION)) { $("update").textContent = "À jour"; return; }
             pending = info;
