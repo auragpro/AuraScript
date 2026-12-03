@@ -1,5 +1,5 @@
 // AuraScript \u2014 logique After Effects appel\u00e9e par le panneau HTML (CEP)
-// version: 3.8.1
+// version: 3.8.6
 (function () {
     var SCRIPT_NAME = "AuraScript";
     var SETTINGS_SECTION = "AuraScript";
@@ -1916,7 +1916,12 @@
             var item = valoFootage(String(o.path || ""));
             if (!item) return fail("Fichier introuvable : " + o.path);
             var marks = valoMarkers(comp), used = [];
-            for (i = 1; i <= comp.numLayers; i++) { var Ly = comp.layer(i); if (String(Ly.comment).indexOf(VALO_TAG) === 0) used.push(Ly.inPoint); }
+            // un marqueur est pris si un clip video y commence deja (pose par l'extension ou a la main)
+            for (i = 1; i <= comp.numLayers; i++) {
+                var Ly = comp.layer(i), isV = false;
+                try { isV = String(Ly.comment).indexOf(VALO_TAG) === 0 || (Ly.hasVideo && Ly.source && (Ly.source instanceof FootageItem) && !Ly.source.mainSource.isStill && !(Ly.source.mainSource instanceof SolidSource) && !Ly.adjustmentLayer); } catch (eV) {}
+                if (isV) used.push(Ly.inPoint);
+            }
             function isUsed(t) { for (var u = 0; u < used.length; u++) if (Math.abs(used[u] - t) < fd / 2) return true; return false; }
             var t = null, next = null, mi;
             for (mi = 0; mi < marks.length; mi++) if (!isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
