@@ -699,3 +699,15 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .vl-cut-grid { margin: 2px 0 6px; }
 .vl-item.picked { background: rgba(185, 68, 58, .22) !important; border-color: #b9443a !important; }
 .vl-dlg:focus { outline: none; }
+/* 3.7.6 : clips en vignettes, 2 par ligne */
+.vl-cut-grid { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
+.vl-item { display: flex !important; flex-direction: column; align-items: stretch !important; padding: 0 !important; overflow: hidden; border-radius: 9px !important; text-align: left; height: auto !important; min-height: 0 !important; }
+.vl-th { position: relative; aspect-ratio: 16 / 9; background: #15151a; overflow: hidden; }
+.vl-th img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s; }
+.vl-item:hover .vl-th img { transform: scale(1.04); }
+.vl-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.35); box-shadow: 0 0 0 2px rgba(0,0,0,.45); }
+.vl-dot.ok { background: #3ddc84; }
+.vl-item .nm { display: block; padding: 6px 8px 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vl-item .sub { display: block; padding: 1px 8px 7px; font-size: 10px; opacity: .55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vl-item.picked .vl-th { outline: 2px solid #b9443a; outline-offset: -2px; }
+.vl-cut-head { margin-top: 4px; }
