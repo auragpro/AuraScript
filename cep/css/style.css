@@ -672,3 +672,10 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .vl-item.used .vl-th::after { content: "Utilisé"; position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 8px; background: rgba(0,0,0,.7); color: #fff; font-size: 10px; font-weight: 600; }
 .vl-item.used .vl-th img { opacity: .55; }
 .ed-chip.vl-drag { opacity: .4; }
+.vl-item { transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease; }
+.vl-item:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.vl-item:active { transform: translateY(0); }
+.vl-cutcard { box-shadow: 4px -4px 0 -1px rgba(255,255,255,.06), 8px -8px 0 -2px rgba(255,255,255,.03); margin: 8px 8px 0 0; }
+.vl-cutcard:hover { box-shadow: 4px -4px 0 -1px rgba(255,255,255,.09), 8px -8px 0 -2px rgba(255,255,255,.05), 0 4px 14px rgba(0,0,0,.35); }
+.vl-item .vl-th::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.35)); pointer-events: none; z-index: 1; }
+.vl-item .vl-dot, .vl-item .vl-count, .vl-item.used .vl-th::after { z-index: 2; }
