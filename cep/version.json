@@ -1,5 +1,5 @@
 {
-  "version": "3.7.1",
+  "version": "3.7.2",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,6 +9,7 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Nouvel onglet VALO : banque de clips par catégories, courbe de vélocité globale, pose automatique sur les marqueurs de synchro"
+    "VALO : points du time remap placés à la main sur l'aperçu vidéo",
+    "Courbes affichées en images, glisser-déposer des clips, catégories modifiables (+ / poubelle)"
   ]
 }
