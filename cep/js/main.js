@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.9.0";
+    var VERSION = "3.9.1";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1878,9 +1878,9 @@
             if (ffEnc) return Promise.resolve(ffEnc);
             return run(ff, ["-hide_banner", "-encoders"]).then(function (r) {
                 var t = String(r.out || "") + String(r.err || "");
-                if (/\blibx264\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "26", "-g", "1", "-pix_fmt", "yuv420p"] };
+                if (/\blibvpx\b/.test(t)) ffEnc = { ext: ".webm", a: ["-c:v", "libvpx", "-b:v", "4M", "-g", "1", "-deadline", "realtime", "-cpu-used", "8", "-auto-alt-ref", "0", "-pix_fmt", "yuv420p"] };
+                else if (/\blibx264\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "26", "-g", "1", "-pix_fmt", "yuv420p"] };
                 else if (/\blibopenh264\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "libopenh264", "-b:v", "6M", "-g", "1", "-pix_fmt", "yuv420p"] };
-                else if (/\blibvpx\b/.test(t)) ffEnc = { ext: ".webm", a: ["-c:v", "libvpx", "-b:v", "4M", "-g", "1", "-deadline", "realtime", "-cpu-used", "8"] };
                 else if (/\bh264_mf\b/.test(t)) ffEnc = { ext: ".mp4", a: ["-c:v", "h264_mf", "-b:v", "6M", "-g", "1", "-pix_fmt", "nv12"] };
                 else ffEnc = { none: true };
                 return ffEnc;
@@ -1890,7 +1890,7 @@
             var ff = (fs && cp) ? ffmpeg() : null;
             if (!ff) return Promise.resolve(null);
             var st; try { st = fs.statSync(c.path); } catch (e) { return Promise.resolve(null); }
-            var key = nodeRequire("crypto").createHash("sha1").update(c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16);
+            var key = nodeRequire("crypto").createHash("sha1").update("v2|" + c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16);
             var dir = path.join(ROOT, "proxies");
             return encoder(ff).then(function (enc) {
                 if (enc.none) return null;
@@ -2000,12 +2000,15 @@
             requestAnimationFrame(function () { drawGraph(); syncTime(); });
         }
         function loadVideo(c) {
-            var v = vid();
+            var v = vid(), bad = false;
+            v.onerror = function () { bad = true; if (dlgClip === c) $("vlProxy").textContent = "Préparation de l'aperçu…"; };
+            v.onloadedmetadata = function () { if (!v.videoWidth) { bad = true; $("vlProxy").textContent = "Préparation de l'aperçu…"; } };
             v.src = furl(c.path); v.currentTime = 0;
             proxyFor(c).then(function (px) {
                 if (dlgClip !== c) return;
                 if (c.fps) { fps = c.fps; save(); }
-                if (!px) { $("vlProxy").textContent = ""; return; }
+                if (!px) { $("vlProxy").textContent = bad ? "Aperçu impossible pour cette vidéo." : ""; return; }
+                v.onerror = v.onloadedmetadata = null;
                 var t = v.currentTime || 0, playing = !v.paused;
                 v.src = furl(px);
                 v.addEventListener("loadedmetadata", function once() { v.removeEventListener("loadedmetadata", once); v.currentTime = t; if (playing) v.play(); syncTime(); });
