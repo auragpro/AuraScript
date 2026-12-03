@@ -2,7 +2,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.8.0";
+    var VERSION = "3.8.1";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1815,7 +1815,7 @@
         // points effectifs = points placés + dernier point auto (N images avant la fin)
         // réglage global : la keyframe de fin est ajoutée seulement à la pose du clip dans AE
         function endOff() { if (!$("vlEndAuto").checked) return null; var n = parseInt($("vlEndOff").value, 10); return isNaN(n) || n < 0 ? 0 : n; }
-        function needPts() { return endOff() === null ? 2 : 1; }
+        function needPts() { return 2; }
         function clipPts(c) { return (c.points || []).slice(); }
         function clipTile(c) {
             var ready = c.remap && clipPts(c).length >= needPts();
@@ -2019,7 +2019,8 @@
             var pts = dlgPts, n = pts.length;
             if (n < 2) { g.fillStyle = "#8d8d96"; g.font = "11px Segoe UI, sans-serif"; g.textAlign = "center"; g.fillText(n ? "Ajoute encore un point" : "Place tes points avec « + Point ici »", W / 2, H / 2); return; }
             var lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), span = (hi - lo) || 1;
-            function X(i) { return P + (W - 2 * P) * i / (n - 1); }
+            var pen = endOff() !== null && n >= 3 ? 0.85 : null;   // l'avant-dernière clé est proche de la fin du clip
+            function X(i) { var u = pen === null ? i / (n - 1) : (i === n - 1 ? 1 : pen * i / (n - 2)); return P + (W - 2 * P) * u; }
             function Y(v) { return H - P - (H - 2 * P) * (v - lo) / span; }
             var c = curCurve(), acc = getComputedStyle(document.body).getPropertyValue("--acc-rgb").trim() || "200,190,255";
             g.strokeStyle = "rgb(" + acc + ")"; g.lineWidth = 1.6; g.beginPath(); g.moveTo(X(0), Y(pts[0]));
@@ -2097,7 +2098,7 @@
             var c = dlgClip; if (!c) return closeDlg();
             c.name = $("vlName").value.replace(/^\s+|\s+$/g, "") || c.name; c.tags = tags; c.remap = remap; c.cut = cut;
             c.points = dlgPts.slice();   // ordre conservé (permet les reverses)
-            if (remap && dlgPts.length < needPts()) { modal(needPts() === 1 ? "Place au moins 1 point (la keyframe de fin est ajoutée à la pose)." : "Place au moins 2 points pour le time remap.", { cancel: false }); return; }
+            if (remap && dlgPts.length < 2) { modal("Place au moins 2 points (ex : début, moment voulu, reverse).", { cancel: false }); return; }
             save(); closeDlg(); render(); status("« " + c.name + " » enregistré.");
         }
 
