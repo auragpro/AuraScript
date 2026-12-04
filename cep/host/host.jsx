@@ -1855,6 +1855,7 @@
                     L.startTime = t - a;
                     L.inPoint = t; L.outPoint = Math.min(t + D, t + (b - a));
                 }
+                try { if (L.hasAudio) L.audioEnabled = false; } catch (eA) {}
                 if (o.remap) { try { L.frameBlendingType = FrameBlendingType.PIXEL_MOTION; comp.frameBlending = true; } catch (fbE) {} }
                 return ok("\u00ab " + L.name + " \u00bb pos\u00e9 " + (onMarker ? "sur le marqueur \u00e0 " : "au curseur (aucun marqueur libre) \u00e0 ") + (Math.round(t * 100) / 100) + " s.", { t: t });
             });
