@@ -1791,6 +1791,8 @@
             var marks = valoMarkers(comp), used = [];
             for (i = 1; i <= comp.numLayers; i++) {
                 var Ly = comp.layer(i), isV = false;
+                if (String(Ly.comment).indexOf(VALO_TAG + ":G") === 0) continue;
+                try { if (o.ignore instanceof Array && Ly.source && Ly.source.file) { var lp = String(Ly.source.file.fsName).toLowerCase(), ig = false; for (var gi = 0; gi < o.ignore.length; gi++) if (String(o.ignore[gi]).replace(/\//g, "\\").toLowerCase() === lp) ig = true; if (ig) continue; } } catch (eG) {}
                 try { isV = String(Ly.comment).indexOf(VALO_TAG) === 0 || (Ly.hasVideo && Ly.source && (Ly.source instanceof FootageItem) && !Ly.source.mainSource.isStill && !(Ly.source.mainSource instanceof SolidSource) && !Ly.adjustmentLayer); } catch (eV) {}
                 if (isV) used.push([Ly.inPoint, Ly.outPoint, String(Ly.comment).indexOf(VALO_TAG) === 0]);
             }
@@ -1817,7 +1819,7 @@
             D = Math.max(fd * 2, Math.round(D / fd) * fd);
             return undoable("Valo : poser le clip", function () {
                 var L = comp.layers.add(item);
-                L.comment = VALO_TAG;
+                L.comment = o.atCursor ? VALO_TAG + ":G" : VALO_TAG;
                 try { L.name = (o.name || item.name); } catch (eN) {}
                 if (o.remap) {
                     L.startTime = t;
@@ -1830,7 +1832,7 @@
                     var hit = parseFloat(o.hit), pts = [];
                     if (o.points instanceof Array) for (var q = 0; q < o.points.length; q++) { var pv = parseFloat(o.points[q]); if (pv >= 0 && pv <= srcLen) pts.push(pv); }
                     if (pts.length >= 2) {
-                        L.comment = VALO_TAG + ":P";
+                        L.comment = VALO_TAG + (o.atCursor ? ":G" : ":P");
                         var eo = parseFloat(o.endOff), tEnd = t + D, nP = pts.length;
                         var tPen = (eo >= 0 && nP >= 3) ? Math.max(t + fd * (nP - 2), tEnd - Math.max(1, eo) * fd) : null;
                         for (q = 0; q < nP; q++) sv(tPen === null ? t + D * q / (nP - 1) : (q === nP - 1 ? tEnd : t + (tPen - t) * q / (nP - 2)), pts[q]);
