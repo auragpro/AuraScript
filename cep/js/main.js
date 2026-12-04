@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.1.3";
+    var VERSION = "4.1.4";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1929,7 +1929,7 @@
             if (inserting) return;
             inserting = true;
             status("Pose de « " + c.name + " »...");
-            host("valoInsert", J({ path: c.path, name: c.name, atCursor: (c.tags || []).some(isGS), remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
+            host("valoInsert", J({ path: c.path, name: c.name, atCursor: (c.tags || []).some(isGS), ignore: data.clips.filter(function (x) { return (x.tags || []).some(isGS); }).map(function (x) { return x.path; }), remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
         }
 
         var ffEnc = null;
