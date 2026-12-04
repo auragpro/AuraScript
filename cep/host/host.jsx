@@ -1804,7 +1804,7 @@
                 return false;
             }
             var t = null, next = null, mi;
-            for (mi = 0; mi < marks.length; mi++) if (!isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
+            if (!o.atCursor) for (mi = 0; mi < marks.length; mi++) if (!isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
             var onMarker = t !== null;
             if (!onMarker) t = comp.time;
             var srcLen = item.duration || 1;
@@ -1857,7 +1857,7 @@
                 }
                 try { if (L.hasAudio) L.audioEnabled = false; } catch (eA) {}
                 if (o.remap) { try { L.frameBlendingType = FrameBlendingType.PIXEL_MOTION; comp.frameBlending = true; } catch (fbE) {} }
-                return ok("\u00ab " + L.name + " \u00bb pos\u00e9 " + (onMarker ? "sur le marqueur \u00e0 " : "au curseur (aucun marqueur libre) \u00e0 ") + (Math.round(t * 100) / 100) + " s.", { t: t });
+                return ok("\u00ab " + L.name + " \u00bb pos\u00e9 " + (onMarker ? "sur le marqueur \u00e0 " : (o.atCursor ? "\u00e0 la barre bleue \u00e0 " : "au curseur (aucun marqueur libre) \u00e0 ")) + (Math.round(t * 100) / 100) + " s.", { t: t });
             });
         } catch (e) { return fail("Erreur : " + e.message); }
     };
