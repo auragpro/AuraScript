@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.1.1";
+    var VERSION = "4.1.2";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1716,8 +1716,7 @@
         function pick(id) {
             curId = id; try { localStorage.setItem("aura.vlCurve", id); } catch (e) {}
             openPop(false); fillCurves();
-            var c = curCurve(); if (!c) return;
-            host("valoApplyCurve", J(c)).then(function (r) { showResult(r); });
+            var c = curCurve(); if (c) status("Courbe « " + c.name + " » pour les prochains clips posés.");
         }
 
         function renderFilters() {
