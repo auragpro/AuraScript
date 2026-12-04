@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.1.2";
+    var VERSION = "4.1.3";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1669,6 +1669,7 @@
             if (!Array.isArray(data.clips)) data.clips = [];
             if (!Array.isArray(data.cuts)) data.cuts = [];
             if (!Array.isArray(data.cats)) data.cats = ["Flickaway", "Jett Dash", "Kunai Jett", "2K", "3K", "4K"];
+            if (!data.cats.some(isGS)) data.cats.push("Green screen");
             CATS = data.cats; sortAll();
         }
         function cmpN(a, b) { return String(a).localeCompare(String(b), "fr", { numeric: true, sensitivity: "base" }); }
@@ -1922,12 +1923,13 @@
                 });
             }, 150);
         }
+        function isGS(t) { return /green\s*-?\s*screen/i.test(String(t || "")); }
         var inserting = false;
         function insert(c) {
             if (inserting) return;
             inserting = true;
             status("Pose de « " + c.name + " »...");
-            host("valoInsert", J({ path: c.path, name: c.name, remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
+            host("valoInsert", J({ path: c.path, name: c.name, atCursor: (c.tags || []).some(isGS), remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
         }
 
         var ffEnc = null;
