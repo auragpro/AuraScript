@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.0.9";
+    var VERSION = "4.1.0";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1959,11 +1959,11 @@
             });
         }
         var pxBusy = {}, pxQ = Promise.resolve();
-        function proxyFor(c) {
+        function proxyFor(c, hq) {
             var ff = (fs && cp) ? ffmpeg() : null;
             if (!ff) return Promise.resolve(null);
             var st; try { st = fs.statSync(c.path); } catch (e) { return Promise.resolve(null); }
-            var key = nodeRequire("crypto").createHash("sha1").update("v4|" + c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16);
+            var key = nodeRequire("crypto").createHash("sha1").update((hq ? "v5h|" : "v5l|") + c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16);
             if (pxBusy[key]) return pxBusy[key];
             var dir = path.join(ROOT, "proxies");
             var job = encoder(ff).then(function (enc) {
@@ -1975,11 +1975,11 @@
                 function prog(d, all) {
                     if (!dur) { var m0 = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(all); if (m0) dur = +m0[1] * 3600 + +m0[2] * 60 + parseFloat(m0[3]); }
                     var m1 = /time=(\d+):(\d+):(\d+(?:\.\d+)?)/g, m, last = null; while ((m = m1.exec(d))) last = m;
-                    if (last && dur && dlgClip === c) $("vlProxy").textContent = "Préparation de l'aperçu… " + Math.min(99, Math.round((+last[1] * 3600 + +last[2] * 60 + parseFloat(last[3])) / dur * 100)) + " %";
+                    if (last && dur && dlgClip === c) $("vlProxy").textContent = (hq ? "Passage en HD… " : "Préparation de l'aperçu… ") + Math.min(99, Math.round((+last[1] * 3600 + +last[2] * 60 + parseFloat(last[3])) / dur * 100)) + " %";
                 }
-                if (dlgClip === c) $("vlProxy").textContent = "Préparation de l'aperçu…";
+                if (dlgClip === c && !hq) $("vlProxy").textContent = "Préparation de l'aperçu…";
                 var part = out + ".part" + enc.ext;
-                return run(ff, ["-hide_banner", "-y", "-hwaccel", "auto", "-i", c.path, "-an", "-sn", "-vf", "scale=-2:'min(1080,ih)'"].concat(enc.a, [part]), prog).then(function (r) {
+                return run(ff, ["-hide_banner", "-y", "-hwaccel", "auto", "-i", c.path, "-an", "-sn", "-vf", hq ? "scale=-2:'min(1080,ih)'" : "scale=-2:'min(360,ih)':flags=fast_bilinear"].concat(hq ? enc.a : enc.a.map(function (x) { return x === "10M" ? "2M" : x === "12M" ? "3M" : x === "20" ? "30" : x; }), [part]), prog).then(function (r) {
                     var m = /(\d+(?:\.\d+)?) fps/.exec(r.err || ""); if (m) c.fps = parseFloat(m[1]);
                     if (r.code !== 0) { try { fs.unlinkSync(part); } catch (e) {} return null; }
                     fs.renameSync(part, out);
@@ -1991,7 +1991,7 @@
             return job;
         }
         function prebuild(list) {
-            list.forEach(function (c) { pxQ = pxQ.then(function () { return proxyFor(c).then(function () { if (c.fps) save(); }); }); });
+            list.forEach(function (c) { pxQ = pxQ.then(function () { return proxyFor(c, false).then(function () { if (c.fps) save(); return proxyFor(c, true); }); }); });
         }
 
         function vid() { return $("vlVid"); }
@@ -2091,15 +2091,20 @@
             v.onerror = function () { bad = true; if (dlgClip === c) $("vlProxy").textContent = "Préparation de l'aperçu…"; };
             v.onloadedmetadata = function () { if (!v.videoWidth) { bad = true; $("vlProxy").textContent = "Préparation de l'aperçu…"; } };
             v.src = furl(c.path); v.currentTime = c.inT || 0;
-            proxyFor(c).then(function (px) {
-                if (dlgClip !== c) return;
-                if (c.fps) { fps = c.fps; save(); }
-                if (!px) { $("vlProxy").textContent = bad ? "Aperçu impossible pour cette vidéo." : ""; return; }
+            function swap(px, msg) {
                 v.onerror = v.onloadedmetadata = null;
                 var t = v.currentTime || c.inT || 0, playing = !v.paused;
                 v.src = furl(px);
                 v.addEventListener("loadedmetadata", function once() { v.removeEventListener("loadedmetadata", once); v.currentTime = t; if (playing) v.play(); syncTime(); });
-                $("vlProxy").textContent = "Aperçu fluide prêt";
+                $("vlProxy").textContent = msg;
+            }
+            function hd() { proxyFor(c, true).then(function (px2) { if (dlgClip === c && px2) swap(px2, "Aperçu HD"); else if (dlgClip === c) $("vlProxy").textContent = ""; }); }
+            proxyFor(c, false).then(function (px) {
+                if (dlgClip !== c) return;
+                if (c.fps) { fps = c.fps; save(); }
+                if (!px) { $("vlProxy").textContent = bad ? "Aperçu impossible pour cette vidéo." : ""; return; }
+                swap(px, "Aperçu prêt");
+                hd();
             });
         }
         var dlgStart = 0;
@@ -2309,9 +2314,9 @@
             $("vlTrash").onclick = function () { setClipDel(!clipDel); };
             $("vlCompil").onclick = splitCompil;
             var tabV = document.querySelector('.tab[data-page="valo"]'); if (tabV) tabV.addEventListener("click", refreshUsed);
-            window.addEventListener("focus", function () { if (!$("page-valo").classList.contains("hidden")) refreshUsed(); });
+
             var lastEnter = 0;
-            $("page-valo").addEventListener("mouseenter", function () { if (Date.now() - lastEnter > 1500) { lastEnter = Date.now(); refreshUsed(); } });
+            $("page-valo").addEventListener("mousedown", function () { if (Date.now() - lastEnter > 1500) { lastEnter = Date.now(); refreshUsed(); } });
             refreshUsed();
             $("vlDelCancel").onclick = function () { setClipDel(false); };
             $("vlDelOk").onclick = function () {
