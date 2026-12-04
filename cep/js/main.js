@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.1.0";
+    var VERSION = "4.1.1";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -28,14 +28,19 @@
         });
     }
 
+    var hostBusy = 0;
+    window.__hostBusy = function () { return hostBusy > 0; };
     function host(fn) {
         var args = Array.prototype.slice.call(arguments, 1).join(", ");
+        hostBusy++;
+        var done = function (v) { hostBusy = Math.max(0, hostBusy - 1); return v; };
         var script = "(function(){try{if(typeof AuraAPI==='undefined')return '{\"ok\":false,\"msg\":\"AuraScript n\\'est pas encore chargé dans After Effects.\"}';" +
             "return AuraAPI." + fn + "(" + args + ");}catch(e){return '{\"ok\":false,\"msg\":\"Erreur : '+String(e.message).replace(/[\"\\\\]/g,' ')+'\"}';}})()";
         return evalRaw(script).then(function (res) {
+            done();
             try { return JSON.parse(res); }
             catch (e) { return { ok: false, msg: "Réponse inattendue d'After Effects : " + res }; }
-        });
+        }, function (e) { done(); throw e; });
     }
 
     function loadHost() {
@@ -1910,6 +1915,7 @@
         function refreshUsed() {
             clearTimeout(usedT);
             usedT = setTimeout(function () {
+                if (window.__hostBusy()) { refreshUsed(); return; }
                 host("valoUsed").then(function (r) {
                     var nu = (r && r.ok && r.data) || [];
                     if (JSON.stringify(nu) === JSON.stringify(used)) return;
@@ -2316,7 +2322,9 @@
             var tabV = document.querySelector('.tab[data-page="valo"]'); if (tabV) tabV.addEventListener("click", refreshUsed);
 
             var lastEnter = 0;
-            $("page-valo").addEventListener("mousedown", function () { if (Date.now() - lastEnter > 1500) { lastEnter = Date.now(); refreshUsed(); } });
+            var poke = function () { if (!$("page-valo").classList.contains("hidden") && $("vlDlg").classList.contains("hidden") && Date.now() - lastEnter > 1500) { lastEnter = Date.now(); refreshUsed(); } };
+            document.addEventListener("mouseenter", poke);
+            $("page-valo").addEventListener("mousedown", poke);
             refreshUsed();
             $("vlDelCancel").onclick = function () { setClipDel(false); };
             $("vlDelOk").onclick = function () {
