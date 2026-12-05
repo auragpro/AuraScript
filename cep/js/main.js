@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.1.4";
+    var VERSION = "4.1.5";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -2320,6 +2320,7 @@
             };
             $("vlTrash").onclick = function () { setClipDel(!clipDel); };
             $("vlCompil").onclick = splitCompil;
+            $("vlPin").onclick = function () { host("valoPin").then(function (r) { showResult(r); }); };
             var tabV = document.querySelector('.tab[data-page="valo"]'); if (tabV) tabV.addEventListener("click", refreshUsed);
 
             var lastEnter = 0;
