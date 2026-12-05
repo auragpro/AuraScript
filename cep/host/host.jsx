@@ -1819,6 +1819,9 @@
             D = Math.max(fd * 2, Math.round(D / fd) * fd);
             return undoable("Valo : poser le clip", function () {
                 var L = comp.layers.add(item);
+                var pinMax = 0;
+                for (var pi2 = 1; pi2 <= comp.numLayers; pi2++) { var PL = comp.layer(pi2); if (PL !== L && String(PL.comment).indexOf(PIN_TAG) === 0) pinMax = pi2; }
+                if (pinMax) { try { L.moveAfter(comp.layer(pinMax)); } catch (eP) {} }
                 L.comment = o.atCursor ? VALO_TAG + ":G" : VALO_TAG;
                 try { L.name = (o.name || item.name); } catch (eN) {}
                 if (o.remap) {
@@ -1862,6 +1865,25 @@
                 return ok("\u00ab " + L.name + " \u00bb pos\u00e9 " + (onMarker ? "sur le marqueur \u00e0 " : (o.atCursor ? "\u00e0 la barre bleue \u00e0 " : "au curseur (aucun marqueur libre) \u00e0 ")) + (Math.round(t * 100) / 100) + " s.", { t: t });
             });
         } catch (e) { return fail("Erreur : " + e.message); }
+    };
+    var PIN_TAG = "AURAPIN";
+    API.valoPin = function () {
+        var comp = app.project.activeItem;
+        if (!(comp instanceof CompItem)) return fail("Ouvre une compo.");
+        var sel = comp.selectedLayers;
+        if (!sel || !sel.length) {
+            var n = 0; for (var i = 1; i <= comp.numLayers; i++) if (String(comp.layer(i).comment).indexOf(PIN_TAG) === 0) n++;
+            return fail(n ? n + " calque(s) bloqu\u00e9(s). S\u00e9lectionne un calque pour le bloquer ou le d\u00e9bloquer." : "S\u00e9lectionne le calque \u00e0 bloquer (ta musique ou ta vid\u00e9o du haut).");
+        }
+        return undoable("Bloquer les calques", function () {
+            var on = 0, off = 0;
+            for (var k = 0; k < sel.length; k++) {
+                var c = String(sel[k].comment);
+                if (c.indexOf(PIN_TAG) === 0) { sel[k].comment = c.replace(/^AURAPIN\s?/, ""); off++; }
+                else { sel[k].comment = PIN_TAG + (c ? " " + c : ""); on++; }
+            }
+            return ok(on ? on + " calque(s) bloqu\u00e9(s) : les clips se poseront en dessous." : off + " calque(s) d\u00e9bloqu\u00e9(s).");
+        });
     };
     API.valoUsed = function () {
         try {
