@@ -1760,6 +1760,20 @@
         } catch (e2) {}
         return item;
     }
+    function valoProxies(list) {
+        if (!(list instanceof Array) || !list.length) return;
+        var map = {}, i, it;
+        for (i = 1; i <= app.project.numItems; i++) {
+            it = app.project.item(i);
+            try { if (it instanceof FootageItem && it.file) map[String(it.file.fsName).toLowerCase()] = it; } catch (e) {}
+        }
+        for (i = 0; i < list.length; i++) {
+            try {
+                it = map[String(list[i].p).replace(/\//g, "\\").toLowerCase()];
+                if (it && !it.proxySource) { var pf = new File(list[i].x); if (pf.exists) { it.setProxy(pf); it.useProxy = true; } }
+            } catch (e2) {}
+        }
+    }
     function valoCurveOnLayer(L, curve) {
         if (!L.timeRemapEnabled) return 0;
         var p = L.property("ADBE Time Remapping"), n = p.numKeys;
@@ -1788,6 +1802,7 @@
             var comp = needComp(), o = arg(optsJson) || {}, fd = comp.frameDuration, i;
             var item = valoFootage(String(o.path || ""));
             if (!item) return fail("Fichier introuvable : " + o.path);
+            valoProxies(o.proxies);
             var marks = valoMarkers(comp), used = [];
             for (i = 1; i <= comp.numLayers; i++) {
                 var Ly = comp.layer(i), isV = false;
@@ -1861,7 +1876,7 @@
                     L.inPoint = t; L.outPoint = Math.min(t + D, t + (b - a));
                 }
                 try { if (L.hasAudio) L.audioEnabled = false; } catch (eA) {}
-                if (o.remap) { try { L.frameBlendingType = FrameBlendingType.PIXEL_MOTION; comp.frameBlending = true; } catch (fbE) {} }
+                if (o.remap) { try { L.frameBlendingType = FrameBlendingType.FRAME_MIX; comp.frameBlending = true; } catch (fbE) {} }
                 return ok("\u00ab " + L.name + " \u00bb pos\u00e9 " + (onMarker ? "sur le marqueur \u00e0 " : (o.atCursor ? "\u00e0 la barre bleue \u00e0 " : "au curseur (aucun marqueur libre) \u00e0 ")) + (Math.round(t * 100) / 100) + " s.", { t: t });
             });
         } catch (e) { return fail("Erreur : " + e.message); }
