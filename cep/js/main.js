@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.1.5";
+    var VERSION = "4.1.6";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1929,7 +1929,10 @@
             if (inserting) return;
             inserting = true;
             status("Pose de « " + c.name + " »...");
-            host("valoInsert", J({ path: c.path, name: c.name, atCursor: (c.tags || []).some(isGS), ignore: data.clips.filter(function (x) { return (x.tags || []).some(isGS); }).map(function (x) { return x.path; }), remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
+            var pxs = [], seen = {};
+            data.clips.forEach(function (x) { if (seen[x.path]) return; seen[x.path] = 1; var ap = aeProxyPath(x); if (ap && fs.existsSync(ap)) pxs.push({ p: x.path, x: ap }); });
+            if (!seen.__q) { var mine = aeProxyPath(c); if (mine && !fs.existsSync(mine)) pxQ = pxQ.then(function () { return aeProxy(c); }); }
+            host("valoInsert", J({ path: c.path, name: c.name, proxies: pxs, atCursor: (c.tags || []).some(isGS), ignore: data.clips.filter(function (x) { return (x.tags || []).some(isGS); }).map(function (x) { return x.path; }), remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
         }
 
         var ffEnc = null;
@@ -1998,7 +2001,25 @@
             return job;
         }
         function prebuild(list) {
-            list.forEach(function (c) { pxQ = pxQ.then(function () { return proxyFor(c, false).then(function () { if (c.fps) save(); return proxyFor(c, true); }); }); });
+            var done = {};
+            list.forEach(function (c) { pxQ = pxQ.then(function () { return proxyFor(c, false).then(function () { if (c.fps) save(); if (done[c.path]) return; done[c.path] = 1; return aeProxy(c); }); }); });
+        }
+        function aeProxyPath(c) {
+            try { var st = fs.statSync(c.path); return path.join(ROOT, "aeproxy", nodeRequire("crypto").createHash("sha1").update("ae1|" + c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16) + ".mov"); } catch (e) { return null; }
+        }
+        var aeBusy = {};
+        function aeProxy(c) {
+            var ff = (fs && cp) ? ffmpeg() : null, out = aeProxyPath(c);
+            if (!ff || !out || fs.existsSync(out)) return Promise.resolve(out);
+            if (aeBusy[out]) return aeBusy[out];
+            try { fs.mkdirSync(path.dirname(out), { recursive: true }); } catch (e) {}
+            var part = out.replace(/\.mov$/, ".part.mov");
+            var job = run(ff, ["-hide_banner", "-y", "-threads", "2", "-i", c.path, "-an", "-sn", "-vf", "scale=-2:'min(540,ih)'", "-c:v", "prores_ks", "-profile:v", "0", "-pix_fmt", "yuv422p10le", "-threads", "2", part]).then(function (r) {
+                if (r.code !== 0) { try { fs.unlinkSync(part); } catch (e2) {} return null; }
+                fs.renameSync(part, out); return out;
+            });
+            aeBusy[out] = job; job.then(function () { delete aeBusy[out]; });
+            return job;
         }
 
         function vid() { return $("vlVid"); }
