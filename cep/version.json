@@ -1,5 +1,5 @@
 {
-  "version": "4.1.9",
+  "version": "4.2.0",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,6 +9,7 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "CLIPS : un clip se pose sur le marqueur juste après le dernier clip posé, et au-dessus de lui dans les calques"
+    "CLIPS : avec un clip sélectionné dans la timeline, le nouveau clip va sur le marqueur suivant et juste au-dessus",
+    "Sans sélection : premier marqueur libre depuis le début, comme avant"
   ]
 }
