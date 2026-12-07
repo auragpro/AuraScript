@@ -1821,8 +1821,10 @@
                 return false;
             }
             var t = null, next = null, mi;
-            var lastIn = -1e9;
-            for (i = 1; i <= comp.numLayers; i++) { var LL = comp.layer(i), cm2 = String(LL.comment); if (cm2.indexOf(VALO_TAG) === 0 && cm2.indexOf(VALO_TAG + ":G") !== 0 && LL.inPoint > lastIn) lastIn = LL.inPoint; }
+            var lastIn = -1e9, selL = null;
+            try { var sls = comp.selectedLayers; if (sls && sls.length) { selL = sls[0]; for (var si = 1; si < sls.length; si++) if (sls[si].inPoint > selL.inPoint) selL = sls[si]; } } catch (eS) {}
+            if (selL && String(selL.comment).indexOf("AURAPIN") === 0) selL = null;
+            if (selL) lastIn = selL.inPoint;
             if (!o.atCursor) for (mi = 0; mi < marks.length; mi++) if (marks[mi] > lastIn + fd / 2 && !isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
             var onMarker = t !== null;
             if (!onMarker) t = comp.time;
@@ -1844,8 +1846,10 @@
                     if (QL === L || String(QL.comment).indexOf(VALO_TAG) !== 0) continue;
                     if (QL.inPoint <= t + fd / 2 && QL.inPoint > prevIn) { prevIn = QL.inPoint; prevL = QL; }
                 }
+                if (selL) prevL = selL;
                 if (prevL) { try { L.moveBefore(prevL); } catch (eQ) {} }
                 else if (pinMax) { try { L.moveAfter(comp.layer(pinMax)); } catch (eP) {} }
+                try { deselectAll(comp); if (selL) L.selected = true; } catch (eSel) {}
                 L.comment = o.atCursor ? VALO_TAG + ":G" : VALO_TAG;
                 try { L.name = (o.name || item.name); } catch (eN) {}
                 if (o.remap) {
