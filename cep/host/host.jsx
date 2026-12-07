@@ -1836,7 +1836,14 @@
                 var L = comp.layers.add(item);
                 var pinMax = 0;
                 for (var pi2 = 1; pi2 <= comp.numLayers; pi2++) { var PL = comp.layer(pi2); if (PL !== L && String(PL.comment).indexOf(PIN_TAG) === 0) pinMax = pi2; }
-                if (pinMax) { try { L.moveAfter(comp.layer(pinMax)); } catch (eP) {} }
+                var prevL = null, prevIn = -1e9;
+                for (var pv2 = 1; pv2 <= comp.numLayers; pv2++) {
+                    var QL = comp.layer(pv2);
+                    if (QL === L || String(QL.comment).indexOf(VALO_TAG) !== 0) continue;
+                    if (QL.inPoint <= t + fd / 2 && QL.inPoint > prevIn) { prevIn = QL.inPoint; prevL = QL; }
+                }
+                if (prevL) { try { L.moveBefore(prevL); } catch (eQ) {} }
+                else if (pinMax) { try { L.moveAfter(comp.layer(pinMax)); } catch (eP) {} }
                 L.comment = o.atCursor ? VALO_TAG + ":G" : VALO_TAG;
                 try { L.name = (o.name || item.name); } catch (eN) {}
                 if (o.remap) {
