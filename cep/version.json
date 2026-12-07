@@ -1,5 +1,5 @@
 {
-  "version": "4.1.7",
+  "version": "4.1.8",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,7 +9,6 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Frame blending remis comme avant (mouvement des pixels)",
-    "Optimisations gardées : doublure légère pour la lecture, moins de calcul à l'import"
+    "CLIPS : un clip posé se place juste au-dessus du clip précédent dans les calques, plus tout en haut"
   ]
 }
