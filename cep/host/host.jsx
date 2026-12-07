@@ -1821,7 +1821,9 @@
                 return false;
             }
             var t = null, next = null, mi;
-            if (!o.atCursor) for (mi = 0; mi < marks.length; mi++) if (!isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
+            var lastIn = -1e9;
+            for (i = 1; i <= comp.numLayers; i++) { var LL = comp.layer(i), cm2 = String(LL.comment); if (cm2.indexOf(VALO_TAG) === 0 && cm2.indexOf(VALO_TAG + ":G") !== 0 && LL.inPoint > lastIn) lastIn = LL.inPoint; }
+            if (!o.atCursor) for (mi = 0; mi < marks.length; mi++) if (marks[mi] > lastIn + fd / 2 && !isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
             var onMarker = t !== null;
             if (!onMarker) t = comp.time;
             var srcLen = item.duration || 1;
