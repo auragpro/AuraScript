@@ -683,3 +683,8 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .vl-item .nm { font-size: 11px; padding: 5px 6px 0; }
 .vl-item .sub { font-size: 9px; padding: 1px 6px 6px; }
 .vl-cutcard { margin: 6px 6px 0 0; }
+
+.vl-dropon{outline:2px dashed var(--accent,#a78bfa);outline-offset:2px}
+.vl-item.vl-drag{opacity:.45}
+.vl-item.vl-msel{outline:2px solid var(--accent,#a78bfa);outline-offset:-2px}
+.vl-dropon *{pointer-events:none}
