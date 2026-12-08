@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.2.2";
+    var VERSION = "4.2.3";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1680,8 +1680,8 @@
         function moving(c) { var ids = Object.keys(msel); if (msel[c.id] && ids.length > 1) return data.clips.filter(function (x) { return msel[x.id]; }); return [c]; }
         function dropTarget(el, can, act) {
             el.addEventListener("dragover", function (e) { if (!dragClip || !can()) return; e.preventDefault(); e.stopPropagation(); el.classList.add("vl-dropon"); });
-            el.addEventListener("dragleave", function () { el.classList.remove("vl-dropon"); });
-            el.addEventListener("drop", function (e) { if (!dragClip) return; e.preventDefault(); e.stopPropagation(); el.classList.remove("vl-dropon"); var c = dragClip; dragClip = null; if (!can()) return; var all = moving(c); all.forEach(act); if (all.length > 1) status(all.length + " clips déplacés."); msel = {}; save(); render(); });
+            el.addEventListener("dragleave", function (e) { if (!e.relatedTarget || !el.contains(e.relatedTarget)) el.classList.remove("vl-dropon"); });
+            el.addEventListener("drop", function (e) { if (!dragClip) return; e.preventDefault(); e.stopPropagation(); el.classList.remove("vl-dropon"); document.body.classList.remove("vl-dragging"); var c = dragClip; dragClip = null; if (!can()) return; var all = moving(c); all.forEach(act); if (all.length > 1) status(all.length + " clips déplacés."); msel = {}; save(); render(); });
         }
         function sortAll() { if (!data.catManual) CATS.sort(cmpN); data.cuts.sort(function (a, b) { return cmpN(a.name, b.name); }); }
         function save() { try { fs.mkdirSync(ROOT, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(data, null, 1), "utf8"); } catch (e) { status("Impossible d'enregistrer les clips : " + e.message); } }
@@ -1829,8 +1829,8 @@
             b.addEventListener("dblclick", function () { if (clipDel) return; clearTimeout(clickT); openDlg(c); });
             if (!clipDel) {
                 b.draggable = true;
-                b.addEventListener("dragstart", function (e) { dragClip = c; if (!msel[c.id]) msel = {}; e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id); } catch (x) {} b.classList.add("vl-drag"); });
-                b.addEventListener("dragend", function () { dragClip = null; b.classList.remove("vl-drag"); [].forEach.call(document.querySelectorAll(".vl-dropon"), function (x) { x.classList.remove("vl-dropon"); }); });
+                b.addEventListener("dragstart", function (e) { dragClip = c; if (!msel[c.id]) msel = {}; setTimeout(function () { document.body.classList.add("vl-dragging"); }, 0); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id); } catch (x) {} b.classList.add("vl-drag"); });
+                b.addEventListener("dragend", function () { dragClip = null; document.body.classList.remove("vl-dragging"); b.classList.remove("vl-drag"); [].forEach.call(document.querySelectorAll(".vl-dropon"), function (x) { x.classList.remove("vl-dropon"); }); });
             }
             return b;
         }
@@ -1870,6 +1870,7 @@
             if (openCut && !cutName(openCut)) openCut = null;
             try { localStorage.setItem("aura.vlView", JSON.stringify({ f: filter, k: openCut })); } catch (e0) {}
             if (openCut) {
+                list = data.clips.slice().sort(function (a, b) { return cmpN(a.name, b.name); });
                 var inside = list.filter(function (x) { return x.cut === openCut; });
                 var ok0 = cutObj(openCut), par = ok0.parent && cutName(ok0.parent) ? ok0.parent : null;
                 var head = document.createElement("div"); head.className = "vl-open-head";
