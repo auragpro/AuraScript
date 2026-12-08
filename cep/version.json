@@ -1,5 +1,5 @@
 {
-  "version": "4.2.1",
+  "version": "4.2.2",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,14 +9,15 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Les images des clips s'affichent même sur un PC neuf (l'outil vidéo s'installe tout seul)",
-    "Glisser une vidéo à côté de la zone Clips ne fait plus disparaître l'extension",
-    "Sous-dossiers dans les couteaux (Nouveau quand un couteau est ouvert)",
-    "Renommer un couteau ou un dossier (clic droit) et une catégorie (clic droit ou double clic)",
-    "Glisser des clips dans un couteau, un dossier ou une catégorie pour les ranger",
-    "Ctrl + clic pour sélectionner plusieurs clips et les déplacer d'un coup (Échap pour annuler)"
+    "En glissant un clip vers le haut ou le bas de l'extension, la liste défile toute seule"
   ],
   "history": [
+    {
+      "v": "4.2.2",
+      "notes": [
+        "En glissant un clip vers le haut ou le bas de l'extension, la liste défile toute seule"
+      ]
+    },
     {
       "v": "4.2.1",
       "notes": [
