@@ -688,3 +688,4 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .vl-item.vl-drag{opacity:.45}
 .vl-item.vl-msel{outline:2px solid var(--accent,#a78bfa);outline-offset:-2px}
 .vl-dropon *{pointer-events:none}
+.vl-dragging .vl-item *{pointer-events:none}
