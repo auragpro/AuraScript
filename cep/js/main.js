@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.2.4";
+    var VERSION = "4.2.5";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1998,8 +1998,6 @@
             inserting = true;
             status("Pose de « " + c.name + " »...");
             var pxs = [], seen = {};
-            data.clips.forEach(function (x) { if (seen[x.path]) return; seen[x.path] = 1; var ap = aeProxyPath(x); if (ap && fs.existsSync(ap)) pxs.push({ p: x.path, x: ap }); });
-            if (!seen.__q) { var mine = aeProxyPath(c); if (mine && !fs.existsSync(mine)) pxQ = pxQ.then(function () { return aeProxy(c); }); }
             host("valoInsert", J({ path: c.path, name: c.name, proxies: pxs, atCursor: (c.tags || []).some(isGS), ignore: data.clips.filter(function (x) { return (x.tags || []).some(isGS); }).map(function (x) { return x.path; }), remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
         }
 
@@ -2088,7 +2086,7 @@
         }
         function prebuild(list) {
             var done = {};
-            list.forEach(function (c) { pxQ = pxQ.then(function () { return proxyFor(c, false).then(function () { if (c.fps) save(); if (done[c.path]) return; done[c.path] = 1; return aeProxy(c); }); }); });
+            list.forEach(function (c) { pxQ = pxQ.then(function () { return proxyFor(c, false).then(function () { if (c.fps) save(); }); }); });
         }
         function aeProxyPath(c) {
             try { var st = fs.statSync(c.path); return path.join(ROOT, "aeproxy", nodeRequire("crypto").createHash("sha1").update("ae1|" + c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16) + ".mov"); } catch (e) { return null; }
