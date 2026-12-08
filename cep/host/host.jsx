@@ -1760,18 +1760,15 @@
         } catch (e2) {}
         return item;
     }
-    function valoProxies(list) {
-        if (!(list instanceof Array) || !list.length) return;
-        var map = {}, i, it;
+    function valoProxies() {
+        var i, it, ps;
         for (i = 1; i <= app.project.numItems; i++) {
-            it = app.project.item(i);
-            try { if (it instanceof FootageItem && it.file) map[String(it.file.fsName).toLowerCase()] = it; } catch (e) {}
-        }
-        for (i = 0; i < list.length; i++) {
             try {
-                it = map[String(list[i].p).replace(/\//g, "\\").toLowerCase()];
-                if (it && !it.proxySource) { var pf = new File(list[i].x); if (pf.exists) { it.setProxy(pf); it.useProxy = true; } }
-            } catch (e2) {}
+                it = app.project.item(i);
+                if (!(it instanceof FootageItem) || !it.proxySource) continue;
+                ps = it.proxySource.file ? String(it.proxySource.file.fsName).toLowerCase() : "";
+                if (ps.indexOf("aurascript") >= 0 && ps.indexOf("aeproxy") >= 0) it.setProxyToNone();
+            } catch (e) {}
         }
     }
     function valoCurveOnLayer(L, curve) {
@@ -1916,6 +1913,7 @@
     API.valoUsed = function () {
         try {
             var comp = app.project.activeItem, out = [], i, L;
+            try { valoProxies(); } catch (eP) {}
             if (!(comp instanceof CompItem)) return ok("", []);
             for (i = 1; i <= comp.numLayers; i++) {
                 L = comp.layer(i);
