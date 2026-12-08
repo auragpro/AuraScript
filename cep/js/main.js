@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.2.3";
+    var VERSION = "4.2.4";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -229,6 +229,17 @@
             var nm = String(st.name || "").replace(/^\s+|\s+$/g, "") || "AuraScript";
             var el = $("brandName"); if (el && el.textContent !== nm) { el.textContent = nm; document.title = nm; }
         }
+        function tabSync(quiet) {
+            if (!fs) return;
+            try {
+                var mf = path.join(extensionPath(), "CSXS", "manifest.xml"), x = fs.readFileSync(mf, "utf8");
+                var nm = String(st.tab || "").replace(/^\s+|\s+$/g, "") || "AuraScript";
+                var e = nm.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                var nx = x.replace(/<Menu>[\s\S]*?<\/Menu>/, "<Menu>" + e + "</Menu>");
+                if (nx !== x) { fs.writeFileSync(mf, nx, "utf8"); if (!quiet) status("Nom de l'onglet changé : redémarre After Effects pour le voir."); }
+            } catch (err) { if (!quiet) status("Impossible de changer le nom de l'onglet : " + err.message); }
+        }
+        var tabT = 0;
         var nameT = 0;
         function setName(v) { st.name = v; showName(); clearTimeout(nameT); nameT = setTimeout(save, 400); }
         function set(k, v) { st[k] = v; save(); apply(); sync(); }
@@ -244,6 +255,9 @@
             });
             $("thHex").addEventListener("input", function () { var v = this.value.trim(); if (!v) { set("hex", ""); return; } if (hexRgb(v)) set("hex", v.charAt(0) === "#" ? v : "#" + v); });
             $("thName").addEventListener("input", function () { setName(this.value.slice(0, 24)); });
+            $("thTab").value = st.tab || "";
+            $("thTab").addEventListener("input", function () { st.tab = this.value.slice(0, 30); save(); clearTimeout(tabT); tabT = setTimeout(function () { tabSync(false); }, 800); });
+            tabSync(true);
             Array.prototype.forEach.call(document.querySelectorAll("#thStyle button"), function (b) { b.onclick = function () { set("style", b.getAttribute("data-m")); }; });
             $("thGlow").addEventListener("input", function () { set("glow", Number(this.value)); });
             $("thRad").addEventListener("input", function () { set("rad", Number(this.value)); });
