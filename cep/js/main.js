@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.2.0";
+    var VERSION = "4.2.1";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1582,7 +1582,10 @@
                 fs.writeFileSync(dest + ".new", x.t, "utf8");
             });
             all.forEach(function (x) { var dest = path.join(base, x.f); fs.renameSync(dest + ".new", dest); });
-            try { localStorage.setItem("aura.notes", JSON.stringify(info.notes || [])); } catch (e) {}
+            var nl = [];
+            (info.history || []).forEach(function (h) { if (h && h.v && versionNewer(h.v, VERSION)) (h.notes || []).forEach(function (n) { nl.push("v" + h.v + " · " + n); }); });
+            if (!nl.length) nl = info.notes || [];
+            try { localStorage.setItem("aura.notes", JSON.stringify(nl)); } catch (e) {}
             return loadHost().then(function () { location.reload(); });
         }).catch(function (e) {
             btn.disabled = false; btn.textContent = "Mettre à jour";
@@ -1673,12 +1676,40 @@
             CATS = data.cats; sortAll();
         }
         function cmpN(a, b) { return String(a).localeCompare(String(b), "fr", { numeric: true, sensitivity: "base" }); }
-        var dragCat = null;
+        var dragCat = null, dragClip = null, msel = {};
+        function moving(c) { var ids = Object.keys(msel); if (msel[c.id] && ids.length > 1) return data.clips.filter(function (x) { return msel[x.id]; }); return [c]; }
+        function dropTarget(el, can, act) {
+            el.addEventListener("dragover", function (e) { if (!dragClip || !can()) return; e.preventDefault(); e.stopPropagation(); el.classList.add("vl-dropon"); });
+            el.addEventListener("dragleave", function () { el.classList.remove("vl-dropon"); });
+            el.addEventListener("drop", function (e) { if (!dragClip) return; e.preventDefault(); e.stopPropagation(); el.classList.remove("vl-dropon"); var c = dragClip; dragClip = null; if (!can()) return; var all = moving(c); all.forEach(act); if (all.length > 1) status(all.length + " clips déplacés."); msel = {}; save(); render(); });
+        }
         function sortAll() { if (!data.catManual) CATS.sort(cmpN); data.cuts.sort(function (a, b) { return cmpN(a.name, b.name); }); }
         function save() { try { fs.mkdirSync(ROOT, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(data, null, 1), "utf8"); } catch (e) { status("Impossible d'enregistrer les clips : " + e.message); } }
         function furl(p) { return "file:///" + encodeURI(String(p).replace(/\\/g, "/")).replace(/#/g, "%23").replace(/\?/g, "%3F"); }
         function uid(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
         function cutName(id) { for (var i = 0; i < data.cuts.length; i++) if (data.cuts[i].id === id) return data.cuts[i].name; return ""; }
+        function kidsOf(id) { return data.cuts.filter(function (k) { return (k.parent || null) === (id || null) || (id === null && k.parent && !cutName(k.parent)); }); }
+        function descIds(id) { var out = [id], i = 0; while (i < out.length) { var cur = out[i++]; data.cuts.forEach(function (k) { if (k.parent === cur && out.indexOf(k.id) < 0) out.push(k.id); }); } return out; }
+        function cutPath(id) { var parts = [], g = 0, k = cutObj(id); while (k && g++ < 20) { parts.unshift(k.name); k = k.parent ? cutObj(k.parent) : null; } return parts.join(" / "); }
+        function renameCut(k) {
+            modal("Renommer « " + k.name + " » :", { input: k.name }).then(function (v) {
+                v = String((v && v.text !== undefined ? v.text : v) || "").replace(/^\s+|\s+$/g, "");
+                if (!v || v === true) return;
+                k.name = v; sortAll(); save(); render();
+            });
+        }
+        function renameCat(c) {
+            modal("Renommer la catégorie « " + c + " » :", { input: c }).then(function (v) {
+                v = String((v && v.text !== undefined ? v.text : v) || "").replace(/^\s+|\s+$/g, "");
+                if (!v || v === "true" || v === c || v.toUpperCase() === "TOUT") return;
+                if (CATS.indexOf(v) >= 0) { status("La catégorie « " + v + " » existe déjà."); return; }
+                CATS[CATS.indexOf(c)] = v;
+                data.cuts.forEach(function (k) { if (k.cat === c) k.cat = v; });
+                data.clips.forEach(function (x) { x.tags = x.tags.map(function (t) { return t === c ? v : t; }); });
+                if (filter === c) filter = v;
+                sortAll(); save(); render();
+            });
+        }
 
         function curCurve() { for (var i = 0; i < lib.length; i++) if (lib[i].id === curId) return lib[i]; return null; }
         function thumb(cv, c, sel) {
@@ -1738,6 +1769,10 @@
                     });
                 };
                 if (c !== "TOUT" && !catDel) {
+                    b.title = "Clic droit ou double clic : renommer\nGlisse un clip ici pour l'ajouter à cette catégorie";
+                    dropTarget(b, function () { return true; }, function (x) { if (x.tags.indexOf(c) < 0) x.tags.push(c); status("« " + x.name + " » ajouté à « " + c + " »."); });
+                    b.addEventListener("contextmenu", function (e) { e.preventDefault(); renameCat(c); });
+                    b.addEventListener("dblclick", function (e) { e.preventDefault(); renameCat(c); });
                     b.draggable = true;
                     b.addEventListener("dragstart", function (e) { dragCat = c; e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c); } catch (x) {} b.classList.add("vl-drag"); });
                     b.addEventListener("dragend", function () { dragCat = null; b.classList.remove("vl-drag"); });
@@ -1784,12 +1819,19 @@
             var dot = document.createElement("span"); dot.className = "vl-dot" + (ready ? " ok" : ""); th.appendChild(dot);
             b.appendChild(th); b.appendChild(nm); b.appendChild(sub);
             lazy(th, function () { thumbFor(c, function (src) { var im = new Image(); im.decoding = "async"; im.onload = function () { th.insertBefore(im, dot); }; im.src = src; }); });
-            b.addEventListener("click", function () {
+            if (msel[c.id]) b.classList.add("vl-msel");
+            b.addEventListener("click", function (e) {
+                if (!clipDel && (e.ctrlKey || e.shiftKey || e.metaKey)) { clearTimeout(clickT); if (msel[c.id]) delete msel[c.id]; else msel[c.id] = true; b.classList.toggle("vl-msel", !!msel[c.id]); var n = Object.keys(msel).length; status(n ? n + " clip(s) sélectionné(s) — glisse-les dans un couteau ou une catégorie (Échap pour annuler)." : ""); return; }
                 if (clipDel) { if (picked[c.id]) delete picked[c.id]; else picked[c.id] = true; b.classList.toggle("picked", !!picked[c.id]); updDel(); return; }
                 clearTimeout(clickT);
                 clickT = setTimeout(function () { if (ready || !c.remap) insert(c); else openDlg(c); }, 260);
             });
             b.addEventListener("dblclick", function () { if (clipDel) return; clearTimeout(clickT); openDlg(c); });
+            if (!clipDel) {
+                b.draggable = true;
+                b.addEventListener("dragstart", function (e) { dragClip = c; if (!msel[c.id]) msel = {}; e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", c.id); } catch (x) {} b.classList.add("vl-drag"); });
+                b.addEventListener("dragend", function () { dragClip = null; b.classList.remove("vl-drag"); [].forEach.call(document.querySelectorAll(".vl-dropon"), function (x) { x.classList.remove("vl-dropon"); }); });
+            }
             return b;
         }
         function cutCard(k, clips) {
@@ -1799,15 +1841,20 @@
             var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = k.name;
             var sub = document.createElement("span"); sub.className = "sub"; sub.textContent = clipDel ? "Clic : supprimer ce couteau" : clips.length + " clip" + (clips.length > 1 ? "s" : "");
             b.appendChild(th); b.appendChild(nm); b.appendChild(sub);
-            var first = clips[0] || data.clips.filter(function (x) { return x.cut === k.id; })[0];
+            var ids0 = descIds(k.id), first = clips[0] || data.clips.filter(function (x) { return ids0.indexOf(x.cut) >= 0; })[0];
+            var nk = kidsOf(k.id).length;
+            if (!clipDel && nk) sub.textContent = nk + " dossier" + (nk > 1 ? "s" : "") + " · " + sub.textContent;
+            b.addEventListener("contextmenu", function (e) { e.preventDefault(); if (!clipDel) renameCut(k); });
+            dropTarget(b, function () { return !clipDel; }, function (c) { c.cut = k.id; if (k.cat && c.tags.indexOf(k.cat) < 0) c.tags.push(k.cat); status("« " + c.name + " » rangé dans « " + cutPath(k.id) + " »."); });
             if (first) lazy(th, function () { thumbFor(first, function (src) { var im = new Image(); im.decoding = "async"; im.onload = function () { th.insertBefore(im, cnt); }; im.src = src; }); });
-            b.title = clipDel ? "Supprimer le couteau « " + k.name + " »" : "Ouvrir « " + k.name + " »";
+            b.title = clipDel ? "Supprimer « " + k.name + " »" : "Ouvrir « " + k.name + " »\nClic droit : renommer";
             b.onclick = function () {
                 if (!clipDel) { openCut = k.id; render(); $("vlList").scrollIntoView && $("vlCard").scrollIntoView({ block: "start" }); return; }
-                modal("Supprimer le couteau « " + k.name + " » ? (ses clips restent, sans couteau)").then(function (yes) {
+                modal("Supprimer « " + k.name + " » ? (ses clips et sous-dossiers remontent d'un niveau)").then(function (yes) {
                     if (!yes) return;
                     data.cuts = data.cuts.filter(function (x) { return x !== k; });
-                    data.clips.forEach(function (c) { if (c.cut === k.id) c.cut = null; });
+                    data.cuts.forEach(function (x) { if (x.parent === k.id) x.parent = k.parent || null; });
+                    data.clips.forEach(function (c) { if (c.cut === k.id) c.cut = k.parent || null; });
                     save(); render();
                 });
             };
@@ -1824,18 +1871,23 @@
             try { localStorage.setItem("aura.vlView", JSON.stringify({ f: filter, k: openCut })); } catch (e0) {}
             if (openCut) {
                 var inside = list.filter(function (x) { return x.cut === openCut; });
+                var ok0 = cutObj(openCut), par = ok0.parent && cutName(ok0.parent) ? ok0.parent : null;
                 var head = document.createElement("div"); head.className = "vl-open-head";
-                var back = document.createElement("button"); back.className = "btn small"; back.textContent = "← Couteaux"; back.onclick = function () { openCut = null; render(); };
-                var t = document.createElement("span"); t.className = "t"; t.textContent = cutName(openCut);
+                var back = document.createElement("button"); back.className = "btn small"; back.textContent = "← " + (par ? cutName(par) : "Couteaux"); back.onclick = function () { openCut = par; render(); };
+                dropTarget(back, function () { return true; }, function (c) { c.cut = par; status("« " + c.name + " » sorti de « " + ok0.name + " »."); });
+                var t = document.createElement("span"); t.className = "t"; t.textContent = cutPath(openCut); t.title = "Clic : renommer"; t.style.cursor = "pointer"; t.onclick = function () { renameCut(ok0); };
                 var n = document.createElement("span"); n.className = "count"; n.textContent = inside.length + " clip" + (inside.length > 1 ? "s" : "");
                 head.appendChild(back); head.appendChild(t); head.appendChild(n); box.appendChild(head);
+                var subs = kidsOf(openCut);
+                if (subs.length) { var gs = grid(); subs.forEach(function (k) { var ids = descIds(k.id); gs.appendChild(cutCard(k, list.filter(function (x) { return ids.indexOf(x.cut) >= 0; }))); }); box.appendChild(gs); if (inside.length) { var hs = document.createElement("div"); hs.className = "thumb-group"; hs.textContent = "Clips"; box.appendChild(hs); } }
+                if (!inside.length && subs.length) return;
                 if (!inside.length) { box.insertAdjacentHTML("beforeend", '<div class="fx-empty">Aucun clip dans ce couteau' + (filter !== "TOUT" ? " pour « " + filter + " »" : "") + '. Glisse des vidéos ici ou double clic sur un clip → Couteau.</div>'); return; }
                 var gi = grid(); inside.forEach(function (c) { gi.appendChild(clipTile(c)); }); box.appendChild(gi);
                 return;
             }
             if (!data.clips.length && !data.cuts.length) { box.innerHTML = '<div class="fx-empty">Aucun clip. Clique sur « + » ou glisse tes vidéos ici.</div>'; return; }
             var hit = function (x) { return x.name.toLowerCase().indexOf(q) >= 0; };
-            var cuts = data.cuts.filter(function (k) { return (!q || k.name.toLowerCase().indexOf(q) >= 0) && (filter === "TOUT" || k.cat === filter || list.some(function (x) { return x.cut === k.id; })); });
+            var cuts = (q ? data.cuts : kidsOf(null)).filter(function (k) { var ids = descIds(k.id); return (!q || k.name.toLowerCase().indexOf(q) >= 0) && (filter === "TOUT" || k.cat === filter || list.some(function (x) { return ids.indexOf(x.cut) >= 0; })); });
             var loose = list.filter(function (x) { return !x.cut || !cutName(x.cut); });
             if (q) {
                 loose = loose.filter(hit);
@@ -1849,7 +1901,7 @@
             }
             if (cuts.length) {
                 var gc = grid();
-                cuts.forEach(function (k) { gc.appendChild(cutCard(k, list.filter(function (x) { return x.cut === k.id; }))); });
+                cuts.forEach(function (k) { var ids = descIds(k.id); gc.appendChild(cutCard(k, list.filter(function (x) { return ids.indexOf(x.cut) >= 0; }))); });
                 box.appendChild(gc);
             }
             if (loose.length) {
@@ -1881,7 +1933,8 @@
             if (thMem[tk]) { j.cb(thMem[tk]); thNext(); return; }
             var ff = (fs && cp) ? ffmpeg() : null, st;
             try { st = fs.statSync(c.path); } catch (e) { st = null; }
-            if (!ff || !st) { thNext(); return; }
+            if (!st) { thNext(); return; }
+            if (!ff) { if (fs && cp) { thQ.unshift(j); thBusy = true; getFF().then(function () { thBusy = false; if (ffmpeg()) thNext(); }); } return; }
             var key = nodeRequire("crypto").createHash("sha1").update(c.path + "|" + st.size + "|" + st.mtimeMs + (c.inT ? "|" + c.inT : "")).digest("hex").slice(0, 16);
             var dir = path.join(ROOT, "thumbs"), out = path.join(dir, key + ".jpg");
             function done(okk) { thBusy = false; if (okk) { thMem[tk] = furl(out) + "?" + key; j.cb(thMem[tk]); } setTimeout(thNext, 30); }
@@ -1935,6 +1988,24 @@
             host("valoInsert", J({ path: c.path, name: c.name, proxies: pxs, atCursor: (c.tags || []).some(isGS), ignore: data.clips.filter(function (x) { return (x.tags || []).some(isGS); }).map(function (x) { return x.path; }), remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
         }
 
+        var ffP = null;
+        function getFF() {
+            if (ffmpeg()) return Promise.resolve(true);
+            if (ffP) return ffP;
+            var dir = path.join(ROOT, "whisper"), zip = path.join(dir, "ffmpeg.zip"), dst = path.join(dir, "ffmpeg");
+            var urls = ["https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-win64-lgpl-shared-9.0.zip", "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip"];
+            try { fs.mkdirSync(dst, { recursive: true }); } catch (e) {}
+            status("Installation de l'outil vidéo (une seule fois)...");
+            function tryU(i) {
+                if (i >= urls.length) return Promise.resolve(false);
+                return run("curl.exe", ["-s", "-L", "--fail", "-o", zip, urls[i]]).then(function (r) {
+                    if (r.code !== 0 || !fs.existsSync(zip)) return tryU(i + 1);
+                    return run("tar", ["-xf", zip, "-C", dst]).then(function (r2) { try { fs.unlinkSync(zip); } catch (e) {} return r2.code === 0 && !!ffmpeg(); });
+                });
+            }
+            ffP = tryU(0).then(function (ok) { status(ok ? "Outil vidéo installé." : "Impossible d'installer l'outil vidéo (vérifie ta connexion)."); if (!ok) ffP = null; return ok; });
+            return ffP;
+        }
         var ffEnc = null;
         function ffmpeg() {
             function find(dir, d) {
@@ -1971,7 +2042,7 @@
         var pxBusy = {}, pxQ = Promise.resolve();
         function proxyFor(c, hq) {
             var ff = (fs && cp) ? ffmpeg() : null;
-            if (!ff) return Promise.resolve(null);
+            if (!ff) return (fs && cp) ? getFF().then(function (k) { return k ? proxyFor(c, hq) : null; }) : Promise.resolve(null);
             var st; try { st = fs.statSync(c.path); } catch (e) { return Promise.resolve(null); }
             var key = nodeRequire("crypto").createHash("sha1").update((hq ? "v5h|" : "v5l|") + c.path + "|" + st.size + "|" + st.mtimeMs).digest("hex").slice(0, 16);
             if (pxBusy[key]) return pxBusy[key];
@@ -2072,25 +2143,26 @@
         }
         function fillCutSelect(sel) {
             var s = $("vlCut"); s.innerHTML = '<option value="">— sans couteau —</option>';
-            data.cuts.forEach(function (k) { var o = document.createElement("option"); o.value = k.id; o.textContent = k.name + (k.cat ? "  (" + k.cat + ")" : ""); s.appendChild(o); });
+            data.cuts.map(function (k) { return { k: k, p: cutPath(k.id) }; }).sort(function (a, b) { return cmpN(a.p, b.p); }).forEach(function (e) { var o = document.createElement("option"); o.value = e.k.id; o.textContent = e.p + (e.k.cat ? "  (" + e.k.cat + ")" : ""); s.appendChild(o); });
             var o2 = document.createElement("option"); o2.value = "__new"; o2.textContent = "+ Nouveau couteau…"; s.appendChild(o2);
             s.value = sel && cutName(sel) ? sel : "";
         }
         function curCat() { return filter !== "TOUT" ? filter : null; }
         function askCut(name) {
             var opts = [{ value: "", label: "— Aucune catégorie —" }].concat(CATS.map(function (c) { return { value: c, label: c }; }));
-            return modal("Nouveau couteau", { input: name, placeholder: "Nom (ex : Mystbloom)", select: opts, selectLabel: "Ranger dans", selected: curCat() || "" }).then(function (r) {
+            var par = openCut && cutName(openCut) ? openCut : null;
+            return modal(par ? "Nouveau dossier dans « " + cutPath(par) + " »" : "Nouveau couteau", { input: name, placeholder: par ? "Nom du sous-dossier" : "Nom (ex : Mystbloom)", select: opts, selectLabel: "Ranger dans", selected: (par && cutObj(par).cat) || curCat() || "" }).then(function (r) {
                 if (!r) return null;
-                var cat = r.sel || null, id = newCut(r.text, cat);
+                var cat = r.sel || null, id = newCut(r.text, cat, par);
                 if (id && cat && filter !== cat && filter !== "TOUT") filter = cat;
                 return id ? { id: id, cat: cat } : null;
             });
         }
         function cutObj(id) { for (var i = 0; i < data.cuts.length; i++) if (data.cuts[i].id === id) return data.cuts[i]; return null; }
-        function newCut(name, cat) {
+        function newCut(name, cat, parent) {
             name = String(name || "").replace(/^\s+|\s+$/g, ""); if (!name) return null;
-            for (var i = 0; i < data.cuts.length; i++) if (data.cuts[i].name.toLowerCase() === name.toLowerCase() && (data.cuts[i].cat || null) === (cat || null)) return data.cuts[i].id;
-            var k = { id: uid("k"), name: name, cat: cat || null }; data.cuts.push(k); sortAll(); save(); return k.id;
+            for (var i = 0; i < data.cuts.length; i++) if (data.cuts[i].name.toLowerCase() === name.toLowerCase() && (data.cuts[i].cat || null) === (cat || null) && (data.cuts[i].parent || null) === (parent || null)) return data.cuts[i].id;
+            var k = { id: uid("k"), name: name, cat: cat || null, parent: parent || null }; data.cuts.push(k); sortAll(); save(); return k.id;
         }
         function openDlg(c, newOnes) {
             dlgClip = c || null; dlgNew = newOnes || null;
@@ -2171,7 +2243,7 @@
 
         function analyzeDash(file, onProg) {
             return new Promise(function (resolve, reject) {
-                var ff = ffmpeg(); if (!ff) { reject(new Error("ffmpeg introuvable")); return; }
+                var ff = ffmpeg(); if (!ff) { getFF().then(function (k) { if (k) analyzeDash(file, onProg).then(resolve, reject); else reject(new Error("ffmpeg introuvable")); }); return; }
                 var W = 320, H = 180, FS = W * H * 3, chunks = [], have = 0, E = [], cy = [], S = [], df = [], prev = null, snaps = {}, fpsV = 60, dur = 0, err = "";
                 var p; try { p = cp.spawn(ff, ["-hide_banner", "-hwaccel", "auto", "-i", file, "-an", "-sn", "-vf", "scale=" + W + ":" + H + ":flags=fast_bilinear,format=rgb24", "-f", "rawvideo", "pipe:1"], { windowsHide: true }); } catch (e) { reject(e); return; }
                 try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e2) {}
@@ -2337,13 +2409,14 @@
             $("vlSearch").addEventListener("input", function () { var el = this; $("vlSearchClr").classList.toggle("hidden", !el.value); clearTimeout(sT); sT = setTimeout(function () { openCut = null; query = el.value.replace(/^\s+|\s+$/g, ""); render(); }, 150); });
             $("vlSearchClr").onclick = function () { $("vlSearch").value = ""; query = ""; this.classList.add("hidden"); render(); $("vlSearch").focus(); };
             $("vlNewCut").onclick = function () {
-                askCut(query || "").then(function (r) { if (r && r.id) { render(); status("Couteau créé" + (r.cat ? " dans « " + r.cat + " »" : "") + ". Ouvre-le et glisse tes clips dedans."); } });
+                askCut(query || "").then(function (r) { if (r && r.id) { render(); status("Dossier créé" + (r.cat ? " dans « " + r.cat + " »" : "") + ". Clic droit dessus pour le renommer."); } });
             };
             $("vlTrash").onclick = function () { setClipDel(!clipDel); };
             $("vlCompil").onclick = splitCompil;
             $("vlPin").onclick = function () { host("valoPin").then(function (r) { showResult(r); }); };
             var tabV = document.querySelector('.tab[data-page="valo"]'); if (tabV) tabV.addEventListener("click", refreshUsed);
 
+            document.addEventListener("keydown", function (e) { if (e.key === "Escape" && Object.keys(msel).length && $("vlDlg").classList.contains("hidden")) { msel = {}; [].forEach.call(document.querySelectorAll(".vl-msel"), function (x) { x.classList.remove("vl-msel"); }); status(""); } });
             var lastEnter = 0;
             var poke = function () { if (!$("page-valo").classList.contains("hidden") && $("vlDlg").classList.contains("hidden") && Date.now() - lastEnter > 1500) { lastEnter = Date.now(); refreshUsed(); } };
             document.addEventListener("mouseenter", poke);
@@ -2363,14 +2436,24 @@
                 askCut("").then(function (r) { var id = r && r.id; fillCutSelect(id); if (id) render(); s.value = id || ""; });
             };
             var zone = $("vlCard");
-            zone.addEventListener("dragover", function (e) { e.preventDefault(); if (dragCat === null) zone.classList.add("drop"); });
+            zone.addEventListener("dragover", function (e) { e.preventDefault(); if (dragCat === null && !dragClip) zone.classList.add("drop"); });
             zone.addEventListener("dragleave", function (e) { if (e.target === zone) zone.classList.remove("drop"); });
             zone.addEventListener("drop", function (e) {
-                e.preventDefault(); zone.classList.remove("drop");
+                e.preventDefault(); e.stopPropagation(); zone.classList.remove("drop");
+                if (dragClip) { dragClip = null; return; }
                 if (dragCat !== null) { dragCat = null; return; }
                 var ps = droppedPaths(e);
                 if (!ps.length) { status("Glisse des fichiers vidéo (mp4, mov…)."); return; }
                 openDlg(null, ps.map(function (p) { return { path: p, name: path.basename(p).replace(/\.[^.]+$/, "") }; }));
+            });
+            document.addEventListener("dragover", function (e) { e.preventDefault(); });
+            document.addEventListener("drop", function (e) {
+                e.preventDefault();
+                if (dragCat !== null || dragClip) { dragCat = null; dragClip = null; return; }
+                var pg = $("page-valo");
+                if (!pg || pg.classList.contains("hidden") || !pg.offsetParent) return;
+                var ps = droppedPaths(e);
+                if (ps.length) openDlg(null, ps.map(function (p) { return { path: p, name: path.basename(p).replace(/\.[^.]+$/, "") }; }));
             });
             $("vlRemap").onchange = function () {
                 modeBoxes();
