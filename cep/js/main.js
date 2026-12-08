@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.2.1";
+    var VERSION = "4.2.2";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -2446,7 +2446,18 @@
                 if (!ps.length) { status("Glisse des fichiers vidéo (mp4, mov…)."); return; }
                 openDlg(null, ps.map(function (p) { return { path: p, name: path.basename(p).replace(/\.[^.]+$/, "") }; }));
             });
-            document.addEventListener("dragover", function (e) { e.preventDefault(); });
+            var asY = -1, asRaf = 0;
+            function asStep() {
+                asRaf = 0;
+                if (asY < 0 || (!dragClip && dragCat === null)) return;
+                var sc = $("scroller"); if (!sc) return;
+                var r = sc.getBoundingClientRect(), zone = Math.min(80, r.height / 4), v = 0;
+                if (asY < r.top + zone) v = -Math.ceil(18 * (1 - Math.max(0, asY - r.top) / zone));
+                else if (asY > r.bottom - zone) v = Math.ceil(18 * (1 - Math.max(0, r.bottom - asY) / zone));
+                if (v) { sc.scrollTop += v; asRaf = requestAnimationFrame(asStep); }
+            }
+            document.addEventListener("dragover", function (e) { e.preventDefault(); asY = e.clientY; if (!asRaf && (dragClip || dragCat !== null)) asRaf = requestAnimationFrame(asStep); }, true);
+            document.addEventListener("dragend", function () { asY = -1; }, true);
             document.addEventListener("drop", function (e) {
                 e.preventDefault();
                 if (dragCat !== null || dragClip) { dragCat = null; dragClip = null; return; }
