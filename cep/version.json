@@ -1,5 +1,5 @@
 {
-  "version": "4.2.0",
+  "version": "4.2.1",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,7 +9,31 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "CLIPS : avec un clip sélectionné dans la timeline, le nouveau clip va sur le marqueur suivant et juste au-dessus",
-    "Sans sélection : premier marqueur libre depuis le début, comme avant"
+    "Les images des clips s'affichent même sur un PC neuf (l'outil vidéo s'installe tout seul)",
+    "Glisser une vidéo à côté de la zone Clips ne fait plus disparaître l'extension",
+    "Sous-dossiers dans les couteaux (Nouveau quand un couteau est ouvert)",
+    "Renommer un couteau ou un dossier (clic droit) et une catégorie (clic droit ou double clic)",
+    "Glisser des clips dans un couteau, un dossier ou une catégorie pour les ranger",
+    "Ctrl + clic pour sélectionner plusieurs clips et les déplacer d'un coup (Échap pour annuler)"
+  ],
+  "history": [
+    {
+      "v": "4.2.1",
+      "notes": [
+        "Les images des clips s'affichent même sur un PC neuf (l'outil vidéo s'installe tout seul)",
+        "Glisser une vidéo à côté de la zone Clips ne fait plus disparaître l'extension",
+        "Sous-dossiers dans les couteaux (Nouveau quand un couteau est ouvert)",
+        "Renommer un couteau ou un dossier (clic droit) et une catégorie (clic droit ou double clic)",
+        "Glisser des clips dans un couteau, un dossier ou une catégorie pour les ranger",
+        "Ctrl + clic pour sélectionner plusieurs clips et les déplacer d'un coup (Échap pour annuler)"
+      ]
+    },
+    {
+      "v": "4.2.0",
+      "notes": [
+        "Avec un clip sélectionné, le nouveau clip se pose sur le marqueur libre suivant, juste au-dessus",
+        "Sans sélection : premier marqueur libre depuis le début de la compo"
+      ]
+    }
   ]
 }
