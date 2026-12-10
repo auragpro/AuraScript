@@ -1,5 +1,5 @@
 {
-  "version": "4.3.1",
+  "version": "4.3.2",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,9 +9,15 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Retour comme avant : les clips posés restent directement dans le panneau Projet (le dossier « AuraScript Clips » est vidé et supprimé)"
+    "Les clips d'une autre résolution (2K, 4K ou plus petits) se mettent automatiquement à la taille de la compo et au centre en les posant"
   ],
   "history": [
+    {
+      "v": "4.3.2",
+      "notes": [
+        "Les clips d'une autre résolution (2K, 4K ou plus petits) se mettent automatiquement à la taille de la compo et au centre en les posant"
+      ]
+    },
     {
       "v": "4.3.1",
       "notes": [
