@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.3.2";
+    var VERSION = "4.3.3";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -2497,6 +2497,7 @@
             });
             $("vlRemap").onchange = function () {
                 modeBoxes();
+                if (!this.checked && dlgPts.length) { dlgStart = Math.round(dlgPts[0] * 1000) / 1000; drawStart(); try { var vv = vid(); vv.pause(); vv.currentTime = dlgStart; syncTime(); } catch (eS) {} }
                 if (this.checked) requestAnimationFrame(drawGraph);
             };
             var v = vid();
