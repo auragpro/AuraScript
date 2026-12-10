@@ -1779,6 +1779,7 @@
                 L.inPoint = inP;
                 var end = L.startTime + L.source.duration;
                 L.outPoint = Math.min(outP, end);
+                try { L.frameBlendingType = FrameBlendingType.NO_FRAME_BLEND; } catch (eFb) {}
                 L.comment = cm + "|off";
             } catch (e) {}
         }
@@ -1941,6 +1942,7 @@
                 try { var sw = L.source.width, sh = L.source.height; if (sw && sh && (sw !== comp.width || sh !== comp.height)) { var sc = Math.max(comp.width / sw, comp.height / sh) * 100; L.property("ADBE Transform Group").property("ADBE Scale").setValue([sc, sc]); L.property("ADBE Transform Group").property("ADBE Position").setValue([comp.width / 2, comp.height / 2]); } } catch (eS2) {}
                 try { if (L.hasAudio) L.audioEnabled = false; } catch (eA) {}
                 if (o.remap) { try { L.frameBlendingType = FrameBlendingType.PIXEL_MOTION; comp.frameBlending = true; } catch (fbE) {} }
+                else { try { L.frameBlendingType = FrameBlendingType.NO_FRAME_BLEND; } catch (fbE2) {} }
                 return ok("\u00ab " + L.name + " \u00bb pos\u00e9 " + (onMarker ? "sur le marqueur \u00e0 " : (o.atCursor ? "\u00e0 la barre bleue \u00e0 " : "au curseur (aucun marqueur libre) \u00e0 ")) + (Math.round(t * 100) / 100) + " s.", { t: t });
             });
         } catch (e) { return fail("Erreur : " + e.message); }
