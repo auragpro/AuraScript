@@ -1897,6 +1897,7 @@
                 if (selL) prevL = selL;
                 if (prevL) { try { L.moveBefore(prevL); } catch (eQ) {} }
                 else if (pinMax) { try { L.moveAfter(comp.layer(pinMax)); } catch (eP) {} }
+                try { var pLow = 0; for (var pi3 = 1; pi3 <= comp.numLayers; pi3++) if (String(comp.layer(pi3).comment).indexOf(PIN_TAG) === 0) pLow = pi3; if (pLow && L.index < pLow) L.moveAfter(comp.layer(pLow)); } catch (eP3) {}
                 try { deselectAll(comp); if (selL) L.selected = true; } catch (eSel) {}
                 L.comment = o.atCursor ? VALO_TAG + ":G" : VALO_TAG;
                 try { L.name = (o.name || item.name); } catch (eN) {}
@@ -1975,7 +1976,12 @@
                 if (c.indexOf(PIN_TAG) === 0) { sel[k].comment = c.replace(/^AURAPIN\s?/, ""); off++; }
                 else { sel[k].comment = PIN_TAG + (c ? " " + c : ""); on++; }
             }
-            return ok(on ? on + " calque(s) bloqu\u00e9(s) : les clips se poseront en dessous." : off + " calque(s) d\u00e9bloqu\u00e9(s).");
+            if (on) {
+                var pins = [];
+                for (var q = 1; q <= comp.numLayers; q++) if (String(comp.layer(q).comment).indexOf(PIN_TAG) === 0) pins.push(comp.layer(q));
+                for (var r = pins.length - 1; r >= 0; r--) { try { pins[r].moveToBeginning(); } catch (eM) {} }
+            }
+            return ok(on ? on + " calque(s) bloqu\u00e9(s) en haut : les clips se poseront en dessous." : off + " calque(s) d\u00e9bloqu\u00e9(s).");
         });
     };
     API.valoUsed = function () {
