@@ -1,5 +1,5 @@
 {
-  "version": "4.3.5",
+  "version": "4.3.6",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,9 +9,17 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Bloquer : les calques bloqués restent à leur place, et les clips posés vont toujours en dessous d'eux"
+    "Interrupteur « Time remap » dans Clips : désactivé, les clips sont posés sans time remap en commençant à la 1re keyframe, sans frame blending",
+    "Désactiver le time remap d'un clip dans After Effects enlève aussi son frame blending"
   ],
   "history": [
+    {
+      "v": "4.3.6",
+      "notes": [
+        "Interrupteur « Time remap » dans Clips : désactivé, les clips sont posés sans time remap en commençant à la 1re keyframe, sans frame blending",
+        "Désactiver le time remap d'un clip dans After Effects enlève aussi son frame blending"
+      ]
+    },
     {
       "v": "4.3.5",
       "notes": [
