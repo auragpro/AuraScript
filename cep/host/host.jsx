@@ -1752,17 +1752,32 @@
             try { if (it instanceof FootageItem && it.file && it.file.fsName === f.fsName) return it; } catch (e) {}
         }
         var item = app.project.importFile(new ImportOptions(f));
-        try { item.parentFolder = app.project.rootFolder; } catch (e2) {}
+        try { item.parentFolder = valoFold(); } catch (e2) {}
         return item;
     }
+    function valoFold() {
+        for (var j = 1; j <= app.project.numItems; j++) { var x = app.project.item(j); if (x instanceof FolderItem && x.name === "AuraScript Clips") return x; }
+        return app.project.items.addFolder("AuraScript Clips");
+    }
     function valoUnfold() {
-        for (var j = app.project.numItems; j >= 1; j--) {
+        var fold = null, j, x, k;
+        for (j = app.project.numItems; j >= 1; j--) {
             try {
-                var x = app.project.item(j);
+                x = app.project.item(j);
                 if (!(x instanceof FolderItem) || x.name !== "AuraScript Valo") continue;
-                for (var k = x.numItems; k >= 1; k--) { try { x.item(k).parentFolder = app.project.rootFolder; } catch (e1) {} }
+                if (!fold) fold = valoFold();
+                for (k = x.numItems; k >= 1; k--) { try { x.item(k).parentFolder = fold; } catch (e1) {} }
                 if (x.numItems === 0) x.remove();
             } catch (e) {}
+        }
+        var comp = app.project.activeItem;
+        if (!(comp instanceof CompItem)) return;
+        for (j = 1; j <= comp.numLayers; j++) {
+            try {
+                var L = comp.layer(j);
+                if (String(L.comment).indexOf(VALO_TAG) !== 0 || !(L.source instanceof FootageItem)) continue;
+                if (L.source.parentFolder.id === app.project.rootFolder.id) { if (!fold) fold = valoFold(); L.source.parentFolder = fold; }
+            } catch (e3) {}
         }
     }
     function valoMissing() {
