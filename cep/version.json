@@ -1,5 +1,5 @@
 {
-  "version": "4.2.9",
+  "version": "4.3.0",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,9 +9,17 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Les fichiers introuvables (barres de couleur) sont rangés automatiquement dans le dossier « ! Inconnus » en haut du panneau Projet, à chaque fois"
+    "Les clips posés avec l'extension vont dans un dossier replié « AuraScript Clips » du panneau Projet (ceux déjà posés y sont rangés automatiquement)",
+    "Les fichiers introuvables vont toujours dans « ! Inconnus » en haut"
   ],
   "history": [
+    {
+      "v": "4.3.0",
+      "notes": [
+        "Les clips posés avec l'extension vont dans un dossier replié « AuraScript Clips » du panneau Projet (ceux déjà posés y sont rangés automatiquement)",
+        "Les fichiers introuvables vont toujours dans « ! Inconnus » en haut"
+      ]
+    },
     {
       "v": "4.2.9",
       "notes": [
