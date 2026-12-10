@@ -1765,6 +1765,24 @@
             } catch (e) {}
         }
     }
+    function valoRemapOff(comp) {
+        if (!(comp instanceof CompItem)) return;
+        for (var i = 1; i <= comp.numLayers; i++) {
+            try {
+                var L = comp.layer(i), cm = String(L.comment), m = cm.match(/\|r0=([0-9.eE+-]+)/);
+                if (!m || cm.indexOf(VALO_TAG) !== 0) continue;
+                var off = cm.indexOf("|off") >= 0;
+                if (L.timeRemapEnabled) { if (off) L.comment = cm.replace("|off", ""); continue; }
+                if (off) continue;
+                var r0 = parseFloat(m[1]), inP = L.inPoint, outP = L.outPoint;
+                L.startTime = inP - r0;
+                L.inPoint = inP;
+                var end = L.startTime + L.source.duration;
+                L.outPoint = Math.min(outP, end);
+                L.comment = cm + "|off";
+            } catch (e) {}
+        }
+    }
     function valoMissing() {
         var list = [], i, it, fold = null;
         for (i = 1; i <= app.project.numItems; i++) {
@@ -1807,7 +1825,7 @@
         if (!L.timeRemapEnabled) return 0;
         var p = L.property("ADBE Time Remapping"), n = p.numKeys;
         if (n < 2) return 0;
-        if (curve.keys === 3 && n === 3 && L.comment === VALO_TAG) moveMiddleKey(p, 1, 2, 3, midTimeFor(curve, "normal", 0));
+        if (curve.keys === 3 && n === 3 && String(L.comment).split("|")[0] === VALO_TAG) moveMiddleKey(p, 1, 2, 3, midTimeFor(curve, "normal", 0));
         var segs = 0;
         for (var s = 1; s < p.numKeys; s++) if (applyBezToSegment(p, s, s + 1, bezForSegment(curve, "normal", s - 1))) segs++;
         try { p.expression = valoCurveExpr(curve); p.expressionEnabled = true; } catch (eX) {}
@@ -1914,6 +1932,7 @@
                     }
                     L.inPoint = t; L.outPoint = t + D;
                     if (c) valoCurveOnLayer(L, c);
+                    try { L.comment = String(L.comment) + "|r0=" + Math.round(p.keyValue(1) * 100000) / 100000; } catch (eR0) {}
                 } else {
                     L.startTime = t - a;
                     L.inPoint = t; L.outPoint = Math.min(t + D, t + (b - a));
@@ -1963,6 +1982,7 @@
         try {
             var comp = app.project.activeItem, out = [], i, L;
             try { valoProxies(); } catch (eP) {}
+            try { valoRemapOff(comp); } catch (eO) {}
             if (!(comp instanceof CompItem)) return ok("", []);
             for (i = 1; i <= comp.numLayers; i++) {
                 L = comp.layer(i);
