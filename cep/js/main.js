@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.3.5";
+    var VERSION = "4.3.6";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1836,8 +1836,10 @@
         function needPts() { return 2; }
         function clipPts(c) { return (c.points || []).slice(); }
         function revOn() { var e = $("vlRev"); return !e || e.checked; }
+        function rmOn() { var e = $("vlRmOn"); return !e || e.checked; }
+        function rmUi() { var on = rmOn(); $("vlRmLbl").textContent = on ? "Time remap activé" : "Time remap désactivé (1re keyframe, sans frame blending)"; var rr = document.querySelectorAll(".vl-revrow")[1]; if (rr) rr.classList.toggle("vl-off", !on); var er = document.querySelector(".vl-endrow"); if (er) er.classList.toggle("vl-off", !on || !revOn()); }
         function placePts(c) { var p = clipPts(c); return (!revOn() && p.length > 2) ? p.slice(0, 2) : p; }
-        function revUi() { var on = revOn(); $("vlRevLbl").textContent = on ? "Reverse : 3 keyframes" : "Sans reverse : 2 keyframes"; var er = document.querySelector(".vl-endrow"); if (er) er.classList.toggle("vl-off", !on); }
+        function revUi() { var on = revOn(); $("vlRevLbl").textContent = on ? "Reverse : 3 keyframes" : "Sans reverse : 2 keyframes"; var er = document.querySelector(".vl-endrow"); if (er) er.classList.toggle("vl-off", !on || !rmOn()); }
         function clipTile(c) {
             var ready = c.remap && clipPts(c).length >= needPts();
             var b = document.createElement("button");
@@ -1854,7 +1856,7 @@
                 if (!clipDel && (e.ctrlKey || e.shiftKey || e.metaKey)) { clearTimeout(clickT); if (msel[c.id]) delete msel[c.id]; else msel[c.id] = true; b.classList.toggle("vl-msel", !!msel[c.id]); var n = Object.keys(msel).length; status(n ? n + " clip(s) sélectionné(s) — glisse-les dans un couteau ou une catégorie (Échap pour annuler)." : ""); return; }
                 if (clipDel) { if (picked[c.id]) delete picked[c.id]; else picked[c.id] = true; b.classList.toggle("picked", !!picked[c.id]); updDel(); return; }
                 clearTimeout(clickT);
-                clickT = setTimeout(function () { if (ready || !c.remap) insert(c); else openDlg(c); }, 260);
+                clickT = setTimeout(function () { if (ready || !c.remap || !rmOn()) insert(c); else openDlg(c); }, 260);
             });
             b.addEventListener("dblclick", function () { if (clipDel) return; clearTimeout(clickT); openDlg(c); });
             if (!clipDel) {
@@ -2014,7 +2016,7 @@
             inserting = true;
             status("Pose de « " + c.name + " »...");
             var pxs = [], seen = {};
-            host("valoInsert", J({ path: c.path, name: c.name, proxies: pxs, atCursor: (c.tags || []).some(isGS), ignore: data.clips.filter(function (x) { return (x.tags || []).some(isGS); }).map(function (x) { return x.path; }), remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: placePts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
+            host("valoInsert", J({ path: c.path, name: c.name, proxies: pxs, atCursor: (c.tags || []).some(isGS), ignore: data.clips.filter(function (x) { return (x.tags || []).some(isGS); }).map(function (x) { return x.path; }), remap: !!(c.remap && rmOn()), inT: (c.remap && rmOn()) ? 0 : (c.remap ? (clipPts(c)[0] || 0) : (c.inT || 0)), outT: c.remap ? null : (c.outT || null), points: placePts(c), endOff: endOff(), curve: (c.remap && rmOn()) ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
         }
 
         var ffP = null;
@@ -2504,7 +2506,9 @@
             v.addEventListener("timeupdate", syncTime); v.addEventListener("loadedmetadata", syncTime);
             try { var eo = localStorage.getItem("aura.vlEndOff"); if (eo === "off") $("vlEndAuto").checked = false; else if (eo !== null) $("vlEndOff").value = eo; } catch (e) {}
             try { if (localStorage.getItem("aura.vlRev") === "0") $("vlRev").checked = false; } catch (e) {}
-            revUi();
+            try { if (localStorage.getItem("aura.vlRmOn") === "0") $("vlRmOn").checked = false; } catch (e) {}
+            revUi(); rmUi();
+            $("vlRmOn").onchange = function () { try { localStorage.setItem("aura.vlRmOn", this.checked ? "1" : "0"); } catch (e) {} rmUi(); status(this.checked ? "Les clips seront posés avec le time remap." : "Les clips seront posés sans time remap, à partir de la 1re keyframe, sans frame blending."); };
             $("vlRev").onchange = function () { try { localStorage.setItem("aura.vlRev", this.checked ? "1" : "0"); } catch (e) {} revUi(); status(this.checked ? "Les clips seront posés avec le reverse (3 keyframes)." : "Les clips seront posés sans le reverse (2 keyframes)."); };
             $("vlEndAuto").onchange = $("vlEndOff").onchange = function () { try { localStorage.setItem("aura.vlEndOff", $("vlEndAuto").checked ? String(endOff()) : "off"); } catch (e) {} render(); }; v.addEventListener("seeked", syncTime);
             v.addEventListener("ended", function () { $("vlPlay").textContent = "▶"; });
