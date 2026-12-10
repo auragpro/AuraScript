@@ -1976,12 +1976,7 @@
                 if (c.indexOf(PIN_TAG) === 0) { sel[k].comment = c.replace(/^AURAPIN\s?/, ""); off++; }
                 else { sel[k].comment = PIN_TAG + (c ? " " + c : ""); on++; }
             }
-            if (on) {
-                var pins = [];
-                for (var q = 1; q <= comp.numLayers; q++) if (String(comp.layer(q).comment).indexOf(PIN_TAG) === 0) pins.push(comp.layer(q));
-                for (var r = pins.length - 1; r >= 0; r--) { try { pins[r].moveToBeginning(); } catch (eM) {} }
-            }
-            return ok(on ? on + " calque(s) bloqu\u00e9(s) en haut : les clips se poseront en dessous." : off + " calque(s) d\u00e9bloqu\u00e9(s).");
+            return ok(on ? on + " calque(s) bloqu\u00e9(s) : les clips se poseront en dessous." : off + " calque(s) d\u00e9bloqu\u00e9(s).");
         });
     };
     API.valoUsed = function () {
