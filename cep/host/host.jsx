@@ -1752,15 +1752,21 @@
             try { if (it instanceof FootageItem && it.file && it.file.fsName === f.fsName) return it; } catch (e) {}
         }
         var item = app.project.importFile(new ImportOptions(f));
-        try {
-            var fold = null;
-            for (var j = 1; j <= app.project.numItems; j++) { var x = app.project.item(j); if (x instanceof FolderItem && x.name === "AuraScript Valo") { fold = x; break; } }
-            if (!fold) fold = app.project.items.addFolder("AuraScript Valo");
-            item.parentFolder = fold;
-        } catch (e2) {}
+        try { item.parentFolder = app.project.rootFolder; } catch (e2) {}
         return item;
     }
+    function valoUnfold() {
+        for (var j = app.project.numItems; j >= 1; j--) {
+            try {
+                var x = app.project.item(j);
+                if (!(x instanceof FolderItem) || x.name !== "AuraScript Valo") continue;
+                for (var k = x.numItems; k >= 1; k--) { try { x.item(k).parentFolder = app.project.rootFolder; } catch (e1) {} }
+                if (x.numItems === 0) x.remove();
+            } catch (e) {}
+        }
+    }
     function valoProxies() {
+        try { valoUnfold(); } catch (eU) {}
         var i, it, ps;
         for (i = 1; i <= app.project.numItems; i++) {
             try {
@@ -1771,6 +1777,19 @@
             } catch (e) {}
         }
     }
+    function valoCurveExpr(curve) {
+        var S = [];
+        for (var i = 0; i < curve.segs.length; i++) { var g = curve.segs[i]; S.push("[" + [g[0], g[1], g[2], g[3]].join(",") + "]"); }
+        return "// AuraScript courbe\n" +
+            "var S=[" + S.join(",") + "];\n" +
+            "function bz(a,b,s){return 3*a*s*(1-s)*(1-s)+3*b*s*s*(1-s)+s*s*s;}\n" +
+            "var n=numKeys,r=value;\n" +
+            "if(n>=2&&time>key(1).time&&time<key(n).time){var i=1;while(i<n-1&&key(i+1).time<=time)i++;\n" +
+            "var t0=key(i).time,t1=key(i+1).time,v0=key(i).value,v1=key(i+1).value,g=S[(i-1)%S.length];\n" +
+            "var u=(time-t0)/(t1-t0),lo=0,hi=1,m=u;for(var k=0;k<24;k++){m=(lo+hi)/2;if(bz(g[0],g[2],m)<u)lo=m;else hi=m;}\n" +
+            "r=v0+(v1-v0)*bz(g[1],g[3],m);}\n" +
+            "r;";
+    }
     function valoCurveOnLayer(L, curve) {
         if (!L.timeRemapEnabled) return 0;
         var p = L.property("ADBE Time Remapping"), n = p.numKeys;
@@ -1778,6 +1797,7 @@
         if (curve.keys === 3 && n === 3 && L.comment === VALO_TAG) moveMiddleKey(p, 1, 2, 3, midTimeFor(curve, "normal", 0));
         var segs = 0;
         for (var s = 1; s < p.numKeys; s++) if (applyBezToSegment(p, s, s + 1, bezForSegment(curve, "normal", s - 1))) segs++;
+        try { p.expression = valoCurveExpr(curve); p.expressionEnabled = true; } catch (eX) {}
         return segs;
     }
     function valoMarkers(comp) {
