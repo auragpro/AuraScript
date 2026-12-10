@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.2.6";
+    var VERSION = "4.2.7";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1205,6 +1205,19 @@
             var cv = document.createElement("canvas");
             var nm = document.createElement("div"); nm.className = "name"; nm.textContent = c.name;
             d.appendChild(cv); d.appendChild(nm);
+            d.title += "\nClic droit ou double clic : renommer";
+            function ren(e) {
+                e.preventDefault();
+                modal("Renommer la courbe « " + c.name + " » :", { input: c.name }).then(function (v) {
+                    if (v === null || v === false || v === undefined) return;
+                    v = String(v.text !== undefined ? v.text : v).trim();
+                    if (!v || v === "true" || v === c.name) return;
+                    var nc = clone(c); nc.name = v;
+                    host("curveSave", J(nc)).then(function (r) { showResult(r); if (r.ok) { if (cur.id === c.id) cur.name = v; loadLib(cur.id || null); } });
+                });
+            }
+            d.addEventListener("contextmenu", ren);
+            d.addEventListener("dblclick", ren);
             d.addEventListener("click", function () {
                 cur = clone(c);
                 renderThumbs(); drawEditor(); refreshFields();
