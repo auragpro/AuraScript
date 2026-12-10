@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.2.5";
+    var VERSION = "4.2.6";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1822,6 +1822,9 @@
         function endOff() { if (!$("vlEndAuto").checked) return null; var n = parseInt($("vlEndOff").value, 10); return isNaN(n) || n < 0 ? 0 : n; }
         function needPts() { return 2; }
         function clipPts(c) { return (c.points || []).slice(); }
+        function revOn() { var e = $("vlRev"); return !e || e.checked; }
+        function placePts(c) { var p = clipPts(c); return (!revOn() && p.length > 2) ? p.slice(0, 2) : p; }
+        function revUi() { var on = revOn(); $("vlRevLbl").textContent = on ? "Reverse : 3 keyframes" : "Sans reverse : 2 keyframes"; var er = document.querySelector(".vl-endrow"); if (er) er.classList.toggle("vl-off", !on); }
         function clipTile(c) {
             var ready = c.remap && clipPts(c).length >= needPts();
             var b = document.createElement("button");
@@ -1998,7 +2001,7 @@
             inserting = true;
             status("Pose de « " + c.name + " »...");
             var pxs = [], seen = {};
-            host("valoInsert", J({ path: c.path, name: c.name, proxies: pxs, atCursor: (c.tags || []).some(isGS), ignore: data.clips.filter(function (x) { return (x.tags || []).some(isGS); }).map(function (x) { return x.path; }), remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: clipPts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
+            host("valoInsert", J({ path: c.path, name: c.name, proxies: pxs, atCursor: (c.tags || []).some(isGS), ignore: data.clips.filter(function (x) { return (x.tags || []).some(isGS); }).map(function (x) { return x.path; }), remap: !!c.remap, inT: c.remap ? 0 : (c.inT || 0), outT: c.remap ? null : (c.outT || null), points: placePts(c), endOff: endOff(), curve: c.remap ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
         }
 
         var ffP = null;
@@ -2486,6 +2489,9 @@
             var v = vid();
             v.addEventListener("timeupdate", syncTime); v.addEventListener("loadedmetadata", syncTime);
             try { var eo = localStorage.getItem("aura.vlEndOff"); if (eo === "off") $("vlEndAuto").checked = false; else if (eo !== null) $("vlEndOff").value = eo; } catch (e) {}
+            try { if (localStorage.getItem("aura.vlRev") === "0") $("vlRev").checked = false; } catch (e) {}
+            revUi();
+            $("vlRev").onchange = function () { try { localStorage.setItem("aura.vlRev", this.checked ? "1" : "0"); } catch (e) {} revUi(); status(this.checked ? "Les clips seront posés avec le reverse (3 keyframes)." : "Les clips seront posés sans le reverse (2 keyframes)."); };
             $("vlEndAuto").onchange = $("vlEndOff").onchange = function () { try { localStorage.setItem("aura.vlEndOff", $("vlEndAuto").checked ? String(endOff()) : "off"); } catch (e) {} render(); }; v.addEventListener("seeked", syncTime);
             v.addEventListener("ended", function () { $("vlPlay").textContent = "▶"; });
             $("vlSeek").oninput = function () { if (v.duration) { v.currentTime = v.duration * this.value / 1000; syncTime(); } };
