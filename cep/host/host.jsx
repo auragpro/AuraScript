@@ -1765,8 +1765,21 @@
             } catch (e) {}
         }
     }
+    function valoMissing() {
+        var list = [], i, it, fold = null;
+        for (i = 1; i <= app.project.numItems; i++) {
+            it = app.project.item(i);
+            try { if (it instanceof FootageItem && it.footageMissing && it.parentFolder.name !== "! Inconnus") list.push(it); } catch (e) {}
+        }
+        if (!list.length) return 0;
+        for (i = 1; i <= app.project.numItems; i++) { it = app.project.item(i); if (it instanceof FolderItem && it.name === "! Inconnus") { fold = it; break; } }
+        if (!fold) fold = app.project.items.addFolder("! Inconnus");
+        for (i = 0; i < list.length; i++) { try { list[i].parentFolder = fold; } catch (e2) {} }
+        return list.length;
+    }
     function valoProxies() {
         try { valoUnfold(); } catch (eU) {}
+        try { valoMissing(); } catch (eM) {}
         var i, it, ps;
         for (i = 1; i <= app.project.numItems; i++) {
             try {
