@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.2.9";
+    var VERSION = "4.3.0";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
