@@ -1,5 +1,5 @@
 {
-  "version": "4.2.8",
+  "version": "4.2.9",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,9 +9,15 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Une seule fois : les fichiers introuvables (barres de couleur) du projet ouvert sont rangés dans un dossier « ! Inconnus » tout en haut du panneau Projet"
+    "Les fichiers introuvables (barres de couleur) sont rangés automatiquement dans le dossier « ! Inconnus » en haut du panneau Projet, à chaque fois"
   ],
   "history": [
+    {
+      "v": "4.2.9",
+      "notes": [
+        "Les fichiers introuvables (barres de couleur) sont rangés automatiquement dans le dossier « ! Inconnus » en haut du panneau Projet, à chaque fois"
+      ]
+    },
     {
       "v": "4.2.8",
       "notes": [
