@@ -689,3 +689,11 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .vl-item.vl-msel{outline:2px solid var(--accent,#a78bfa);outline-offset:-2px}
 .vl-dropon *{pointer-events:none}
 .vl-dragging .vl-item *{pointer-events:none}
+.vl-revrow{gap:8px;margin:2px 0 4px}
+.vl-switch{position:relative;display:inline-block;width:32px;height:18px;flex:none;cursor:pointer}
+.vl-switch input{opacity:0;width:0;height:0;position:absolute}
+.vl-switch .sl{position:absolute;inset:0;border-radius:18px;background:rgba(255,255,255,.14);transition:background .15s}
+.vl-switch .sl:before{content:"";position:absolute;width:14px;height:14px;left:2px;top:2px;border-radius:50%;background:#fff;transition:transform .15s}
+.vl-switch input:checked+.sl{background:var(--accent,#a78bfa)}
+.vl-switch input:checked+.sl:before{transform:translateX(14px)}
+.vl-endrow.vl-off{opacity:.4;pointer-events:none}
