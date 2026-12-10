@@ -1,5 +1,5 @@
 {
-  "version": "4.3.2",
+  "version": "4.3.3",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,9 +9,17 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Les clips d'une autre résolution (2K, 4K ou plus petits) se mettent automatiquement à la taille de la compo et au centre en les posant"
+    "Dans l'éditeur, décocher le time remap met automatiquement le début du clip sur la 1re keyframe du remap",
+    "Dans After Effects, si tu désactives le time remap d'un clip posé avec l'extension, il démarre automatiquement sur l'image de la 1re keyframe (clips posés à partir de cette version)"
   ],
   "history": [
+    {
+      "v": "4.3.3",
+      "notes": [
+        "Dans l'éditeur, décocher le time remap met automatiquement le début du clip sur la 1re keyframe du remap",
+        "Dans After Effects, si tu désactives le time remap d'un clip posé avec l'extension, il démarre automatiquement sur l'image de la 1re keyframe (clips posés à partir de cette version)"
+      ]
+    },
     {
       "v": "4.3.2",
       "notes": [
