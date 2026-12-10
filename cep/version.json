@@ -1,5 +1,5 @@
 {
-  "version": "4.3.3",
+  "version": "4.3.4",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,10 +9,15 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Dans l'éditeur, décocher le time remap met automatiquement le début du clip sur la 1re keyframe du remap",
-    "Dans After Effects, si tu désactives le time remap d'un clip posé avec l'extension, il démarre automatiquement sur l'image de la 1re keyframe (clips posés à partir de cette version)"
+    "Bloquer : les calques bloqués remontent tout en haut, et les clips posés vont toujours en dessous d'eux (même avec un clip sélectionné au-dessus)"
   ],
   "history": [
+    {
+      "v": "4.3.4",
+      "notes": [
+        "Bloquer : les calques bloqués remontent tout en haut, et les clips posés vont toujours en dessous d'eux (même avec un clip sélectionné au-dessus)"
+      ]
+    },
     {
       "v": "4.3.3",
       "notes": [
