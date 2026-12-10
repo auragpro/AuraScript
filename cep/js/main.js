@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.2.7";
+    var VERSION = "4.2.8";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -2000,6 +2000,8 @@
             clearTimeout(usedT);
             usedT = setTimeout(function () {
                 if (window.__hostBusy()) { refreshUsed(); return; }
+                var mig = false; try { mig = localStorage.getItem("aura.missTop") === "1"; } catch (e) {}
+                if (!mig) host("valoMissingTop").then(function (r) { if (r && r.ok) { try { localStorage.setItem("aura.missTop", "1"); } catch (e) {} if (r.data) status(r.msg); } });
                 host("valoUsed").then(function (r) {
                     var nu = (r && r.ok && r.data) || [];
                     if (JSON.stringify(nu) === JSON.stringify(used)) return;
