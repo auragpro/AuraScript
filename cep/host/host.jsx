@@ -1809,6 +1809,43 @@
             } catch (e) {}
         }
     }
+    function valoSig(p) {
+        var a = [];
+        for (var k = 1; k <= p.numKeys; k++) a.push(Math.round(p.keyTime(k) * 1000) + "_" + Math.round(p.keyValue(k) * 1000));
+        return a.join(",");
+    }
+    function valoCurveFix(comp) {
+        if (!(comp instanceof CompItem)) return;
+        for (var i = 1; i <= comp.numLayers; i++) {
+            try {
+                var L = comp.layer(i), cm = String(L.comment);
+                if (cm.indexOf(VALO_TAG) !== 0 || !L.timeRemapEnabled) continue;
+                var p = L.property("ADBE Time Remapping"), segs = null, m = cm.match(/\|cs=([^|]*)/);
+                if (m) {
+                    segs = [];
+                    var parts = m[1].split(";");
+                    for (var a = 0; a < parts.length; a++) { var nn = parts[a].split(","); if (nn.length === 4) segs.push([parseFloat(nn[0]), parseFloat(nn[1]), parseFloat(nn[2]), parseFloat(nn[3])]); }
+                } else {
+                    var ex = String(p.expression);
+                    if (ex.indexOf("// AuraScript courbe") !== 0) continue;
+                    var em = ex.match(/var S=\[(.*)\];/);
+                    if (!em) continue;
+                    segs = [];
+                    var gs = em[1].match(/\[[^\[\]]+\]/g) || [];
+                    for (var b = 0; b < gs.length; b++) { var ns = gs[b].replace(/[\[\]]/g, "").split(","); if (ns.length === 4) segs.push([parseFloat(ns[0]), parseFloat(ns[1]), parseFloat(ns[2]), parseFloat(ns[3])]); }
+                }
+                if (!segs || !segs.length || p.numKeys < 2) continue;
+                var km = cm.match(/\|kt=([^|]*)/), sig = valoSig(p);
+                var hadEx = String(p.expression).indexOf("// AuraScript courbe") === 0;
+                if (km && km[1] === sig && !hadEx) continue;
+                if (hadEx) { try { p.expression = ""; } catch (eE) {} }
+                for (var s2 = 1; s2 < p.numKeys; s2++) applyBezToSegment(p, s2, s2 + 1, segs[(s2 - 1) % segs.length]);
+                var cs = [];
+                for (var c2 = 0; c2 < segs.length; c2++) cs.push(segs[c2].join(","));
+                L.comment = cm.replace(/\|cs=[^|]*/g, "").replace(/\|kt=[^|]*/g, "") + "|cs=" + cs.join(";") + "|kt=" + valoSig(p);
+            } catch (e) {}
+        }
+    }
     function valoCurveExpr(curve) {
         var S = [];
         for (var i = 0; i < curve.segs.length; i++) { var g = curve.segs[i]; S.push("[" + [g[0], g[1], g[2], g[3]].join(",") + "]"); }
@@ -1829,7 +1866,12 @@
         if (curve.keys === 3 && n === 3 && String(L.comment).split("|")[0] === VALO_TAG) moveMiddleKey(p, 1, 2, 3, midTimeFor(curve, "normal", 0));
         var segs = 0;
         for (var s = 1; s < p.numKeys; s++) if (applyBezToSegment(p, s, s + 1, bezForSegment(curve, "normal", s - 1))) segs++;
-        try { p.expression = valoCurveExpr(curve); p.expressionEnabled = true; } catch (eX) {}
+        try { if (String(p.expression).indexOf("// AuraScript courbe") === 0) p.expression = ""; } catch (eX) {}
+        try {
+            var cm = String(L.comment).replace(/\|cs=[^|]*/g, "").replace(/\|kt=[^|]*/g, ""), cs = [];
+            for (var q = 0; q < curve.segs.length; q++) cs.push(curve.segs[q].join(","));
+            L.comment = cm + "|cs=" + cs.join(";") + "|kt=" + valoSig(p);
+        } catch (eC) {}
         return segs;
     }
     function valoMarkers(comp) {
@@ -1986,6 +2028,7 @@
             var comp = app.project.activeItem, out = [], i, L;
             try { valoProxies(); } catch (eP) {}
             try { valoRemapOff(comp); } catch (eO) {}
+            try { valoCurveFix(comp); } catch (eF) {}
             if (!(comp instanceof CompItem)) return ok("", []);
             for (i = 1; i <= comp.numLayers; i++) {
                 L = comp.layer(i);
