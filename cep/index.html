@@ -281,6 +281,7 @@
         <button class="btn" id="vlCompil" title="Choisis une compil : un clip est créé pour chaque dash, qui commence pile au dash">Compil</button>
         <button class="btn" id="vlPin" title="Bloque les calques sélectionnés (musique, vidéo du haut) : les clips se posent toujours en dessous. Re-clique pour débloquer.">Bloquer</button>
       </div>
+      <div class="row center vl-revrow" title="Activé : 3 keyframes (début, moment voulu, reverse). Désactivé : seulement les 2 premières, sans le reverse"><label class="vl-switch"><input type="checkbox" id="vlRev" checked><span class="sl"></span></label><span id="vlRevLbl">Reverse : 3 keyframes</span></div>
       <div class="row center vl-endrow" title="Quand tu poses un clip, avec 3 points (début, moment voulu, reverse) : la 2e keyframe se place à ce nombre d'images avant la fin du clip, la 3e (reverse) à la fin"><label class="vl-chk"><input type="checkbox" id="vlEndAuto" checked> Avant-dernière keyframe à</label><input type="number" id="vlEndOff" min="0" max="999" step="1" value="4" class="vl-num"><span class="muted small-text">image(s) de la fin du clip</span></div>
       <div class="ed-chips vl-filters" id="vlFilters"></div>
       <div id="vlDelBar" class="fx-delbar hidden"><span id="vlDelInfo">Clique sur les clips à supprimer</span><button class="btn small danger" id="vlDelOk" disabled>Supprimer</button><button class="btn small" id="vlDelCancel">Annuler</button></div>
