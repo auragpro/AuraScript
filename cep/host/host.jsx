@@ -1911,6 +1911,21 @@
             });
         } catch (e) { return fail("Erreur : " + e.message); }
     };
+    API.valoMissingTop = function () {
+        try {
+            if (!app.project || app.project.numItems === 0) return fail("");
+            var list = [], i, it, fold = null;
+            for (i = 1; i <= app.project.numItems; i++) {
+                it = app.project.item(i);
+                try { if (it instanceof FootageItem && it.footageMissing) list.push(it); } catch (e) {}
+            }
+            if (!list.length) return ok("", 0);
+            for (i = 1; i <= app.project.numItems; i++) { it = app.project.item(i); if (it instanceof FolderItem && it.name === "! Inconnus") { fold = it; break; } }
+            if (!fold) fold = app.project.items.addFolder("! Inconnus");
+            for (i = 0; i < list.length; i++) { try { list[i].parentFolder = fold; } catch (e2) {} }
+            return ok(list.length + " fichier(s) introuvable(s) rang\u00e9(s) dans \u00ab ! Inconnus \u00bb en haut du panneau Projet.", list.length);
+        } catch (e3) { return fail(""); }
+    };
     var PIN_TAG = "AURAPIN";
     API.valoPin = function () {
         var comp = app.project.activeItem;
