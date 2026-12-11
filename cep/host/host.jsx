@@ -1814,6 +1814,29 @@
         for (var k = 1; k <= p.numKeys; k++) a.push(Math.round(p.keyTime(k) * 1000) + "_" + Math.round(p.keyValue(k) * 1000));
         return a.join(",");
     }
+    function valoPreroll(comp) {
+        if (!(comp instanceof CompItem)) return;
+        var fd = comp.frameDuration;
+        for (var i = 1; i <= comp.numLayers; i++) {
+            try {
+                var L = comp.layer(i), cm = String(L.comment);
+                if (cm.indexOf(VALO_TAG) !== 0 || cm.indexOf(VALO_TAG + ":G") === 0 || !L.timeRemapEnabled) continue;
+                var p = L.property("ADBE Time Remapping"), pre = cm.indexOf("|pre=1") >= 0, k0 = pre ? 2 : 1;
+                if (p.numKeys < k0 + 1) continue;
+                var tK = p.keyTime(k0), vK = p.keyValue(k0);
+                var firstT = p.keyTime(1);
+                if (L.inPoint >= firstT - fd / 2) continue;
+                var tN = Math.max(L.inPoint, tK - vK), vN = Math.max(0, vK - (tK - tN));
+                if (pre) p.removeKey(1);
+                if (tN >= tK - fd / 2) { if (pre) L.comment = cm.replace("|pre=1", ""); continue; }
+                var idx = p.addKey(tN);
+                p.setValueAtKey(idx, vN);
+                p.setInterpolationTypeAtKey(idx, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR);
+                try { p.setInterpolationTypeAtKey(idx + 1, KeyframeInterpolationType.LINEAR, p.keyOutInterpolationType(idx + 1)); } catch (eI) {}
+                if (!pre) L.comment = cm + "|pre=1";
+            } catch (e) {}
+        }
+    }
     function valoCurveFix(comp) {
         if (!(comp instanceof CompItem)) return;
         for (var i = 1; i <= comp.numLayers; i++) {
@@ -1839,7 +1862,8 @@
                 var hadEx = String(p.expression).indexOf("// AuraScript courbe") === 0;
                 if (km && km[1] === sig && !hadEx) continue;
                 if (hadEx) { try { p.expression = ""; } catch (eE) {} }
-                for (var s2 = 1; s2 < p.numKeys; s2++) applyBezToSegment(p, s2, s2 + 1, segs[(s2 - 1) % segs.length]);
+                var pm = cm.match(/\|pre=1/) ? 1 : 0;
+                for (var s2 = 1 + pm; s2 < p.numKeys; s2++) applyBezToSegment(p, s2, s2 + 1, segs[(s2 - 1 - pm) % segs.length]);
                 var cs = [];
                 for (var c2 = 0; c2 < segs.length; c2++) cs.push(segs[c2].join(","));
                 L.comment = cm.replace(/\|cs=[^|]*/g, "").replace(/\|kt=[^|]*/g, "") + "|cs=" + cs.join(";") + "|kt=" + valoSig(p);
@@ -2028,6 +2052,7 @@
             var comp = app.project.activeItem, out = [], i, L;
             try { valoProxies(); } catch (eP) {}
             try { valoRemapOff(comp); } catch (eO) {}
+            try { valoPreroll(comp); } catch (eR) {}
             try { valoCurveFix(comp); } catch (eF) {}
             if (!(comp instanceof CompItem)) return ok("", []);
             for (i = 1; i <= comp.numLayers; i++) {
