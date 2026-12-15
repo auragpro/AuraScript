@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.4.5";
+    var VERSION = "4.4.6";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1591,7 +1591,18 @@
     function getSha() {
         if (!nodeRequire) return Promise.resolve(null);
         return nodeGet("https://api.github.com/repos/auragpro/AuraScript/commits/main?t=" + Date.now(), 0, { Accept: "application/vnd.github.sha" })
-            .then(function (t) { t = String(t).trim(); headSha = /^[0-9a-f]{40}$/.test(t) ? t : null; return headSha; }, function () { headSha = null; return null; });
+            .then(function (t) { t = String(t).trim(); headSha = /^[0-9a-f]{40}$/.test(t) ? t : null; return headSha; }, function () { headSha = null; return null; })
+            .then(function (sha) {
+                var k = ""; try { k = String(localStorage.getItem("aura.key") || "").toUpperCase().trim(); } catch (e) {}
+                if (!sha || !k) return sha;
+                return nodeGet("https://raw.githubusercontent.com/auragpro/AuraScript/" + sha + "/cep/version.json").then(function (v) {
+                    var j = JSON.parse(v);
+                    if (!(j.beta instanceof Array) || j.beta.indexOf(k) < 0) return sha;
+                    return nodeGet("https://api.github.com/repos/auragpro/AuraScript/commits/beta?t=" + Date.now(), 0, { Accept: "application/vnd.github.sha" }).then(function (t2) {
+                        t2 = String(t2).trim(); if (/^[0-9a-f]{40}$/.test(t2)) headSha = t2; return headSha;
+                    }, function () { return sha; });
+                }, function () { return sha; });
+            });
     }
     function getRemote(f) {
         if (nodeRequire && headSha) {
