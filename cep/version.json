@@ -1,5 +1,5 @@
 {
-  "version": "4.4.4",
+  "version": "4.4.5",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,10 +9,19 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Lien TikTok : la vidéo est récupérée dans sa meilleure qualité et arrive dans AE en 60 i/s, en ProRes (sans perte)",
-    "Extraire l'audio : MP3 320 kb/s depuis le son original de TikTok (outil vidéo installé tout seul si besoin)"
+    "Détection des paroles : choix Forte (lente, très précise), Moyenne ou Faible (rapide)",
+    "Choix de la langue : français, anglais, coréen, portugais (Brésil), espagnol",
+    "Voix isolée de la musique avant l'analyse (Forte et Moyenne) et paroles coréennes / accentuées mieux reconnues et calées"
   ],
   "history": [
+    {
+      "v": "4.4.5",
+      "notes": [
+        "Détection des paroles : choix Forte (lente, très précise), Moyenne ou Faible (rapide)",
+        "Choix de la langue : français, anglais, coréen, portugais (Brésil), espagnol",
+        "Voix isolée de la musique avant l'analyse (Forte et Moyenne) et paroles coréennes / accentuées mieux reconnues et calées"
+      ]
+    },
     {
       "v": "4.4.4",
       "notes": [
