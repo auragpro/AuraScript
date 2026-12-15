@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.4.6";
+    var VERSION = "4.4.7";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1316,7 +1316,7 @@
         };
         var LANGS = { fr: "Paroles de chanson en francais.", en: "Song lyrics in English.", ko: "", pt: "Letra de musica em portugues do Brasil.", es: "Letra de cancion en espanol." };
         function qual() { var v = ($("detQual") || {}).value; return MODELS[v] ? v : "moyen"; }
-        function lang() { var v = ($("detLang") || {}).value; return LANGS.hasOwnProperty(v) ? v : "fr"; }
+        function lang() { var v = String(($("detLang") || {}).value || ""); return v && v.split("+").every(function (x) { return LANGS.hasOwnProperty(x); }) ? v : "fr"; }
         var MODEL = MODELS.moyen;
         var running = null;
 
@@ -1483,41 +1483,52 @@
                 "-ac", "1", "-c:a", "pcm_s16le", path.join(job, "voice.wav")], { cwd: job }).then(function (r) { if (r.code === 0 && exists(path.join(job, "voice.wav"))) src = path.join(job, "voice.wav"); })) : Promise.resolve();
             prep.then(function () {
             if (!running || running.cancelled) return;
-            var args = ["-m", path.join(dir, MODEL.name), "-f", src, "-l", lg, "-t", String(threads),
-                "-ml", "1", "-sow", "-ojf", "-pp", "-sns", "-dtw", MODEL.dtw, "-nfa", "-of", path.join(job, "out")].concat(MODEL.args);
-            if (a0 > 0) args.push("-ot", String(Math.round(a0 * 1000)));
-            args.push("-d", String(Math.round(dur * 1000)));
-            var prompt = L.promptFromLyrics(hint) || LANGS[lg];
-            if (prompt) args.push("--prompt", prompt);
-
+            var langs = lg.split("+"), outs = [], li = 0;
             var t0 = Date.now(), pct = 0;
             var tick = setInterval(function () {
-                status("Analyse de la musique en cours... " + Math.round((Date.now() - t0) / 1000) + " s" + (pct > 0 && pct < 100 ? " (" + pct + " %)" : "") + " — After Effects reste utilisable");
+                status("Analyse de la musique en cours" + (langs.length > 1 ? " (" + Math.min(li + 1, langs.length) + "/" + langs.length + ")" : "") + "... " + Math.round((Date.now() - t0) / 1000) + " s" + (pct > 0 && pct < 100 ? " (" + pct + " %)" : "") + " — After Effects reste utilisable");
             }, 500);
-            var exe = whisperExe();
-            run(exe, args, { cwd: path.dirname(exe) }, function (s) {
-                var m, re = /progress\s*=\s*(\d+)\s*%/g;
-                while ((m = re.exec(s)) !== null) pct = parseInt(m[1], 10);
-            }).then(function (r) {
-                if (!running || running.cancelled) { clearInterval(tick); return null; }
-                if (!exists(path.join(job, "out.json"))) {
+            var exe = whisperExe(), lastErr = "";
+            function pass() {
+                if (!running || running.cancelled) return Promise.resolve(false);
+                if (li >= langs.length) return Promise.resolve(true);
+                var l = langs[li], of = path.join(job, "out_" + l);
+                var args = ["-m", path.join(dir, MODEL.name), "-f", src, "-l", l, "-t", String(threads),
+                    "-ml", "1", "-sow", "-ojf", "-pp", "-sns", "-dtw", MODEL.dtw, "-nfa", "-of", of].concat(MODEL.args);
+                if (a0 > 0) args.push("-ot", String(Math.round(a0 * 1000)));
+                args.push("-d", String(Math.round(dur * 1000)));
+                var prompt = L.promptFromLyrics(hint) || LANGS[l];
+                if (prompt) args.push("--prompt", prompt);
+                pct = 0;
+                return run(exe, args, { cwd: path.dirname(exe) }, function (s) {
+                    var m, re = /progress\s*=\s*(\d+)\s*%/g;
+                    while ((m = re.exec(s)) !== null) pct = parseInt(m[1], 10);
+                }).then(function (r) {
+                    if (exists(of + ".json")) outs.push(of + ".json"); else lastErr = String(r.err || "");
+                    li++;
+                    return pass();
+                });
+            }
+            pass().then(function (go) {
+                if (!go || !running || running.cancelled) { clearInterval(tick); return null; }
+                if (!outs.length) {
                     clearInterval(tick); stop();
-                    modal("L'analyse a échoué.\n\n" + String(r.err || "").slice(-400), { cancel: false });
+                    modal("L'analyse a échoué.\n\n" + lastErr.slice(-400), { cancel: false });
                     return null;
                 }
                 var ff = ffmpegExe();
-                if (!ff) return r;
-                return run(ff, ["-hide_banner", "-loglevel", "error", "-y", "-ss", String(a0), "-t", String(dur), "-i", audio, "-af", L.VOICE_FILTER, "-f", "null", "-"], { cwd: job }).then(function () { return r; });
+                if (!ff) return true;
+                return run(ff, ["-hide_banner", "-loglevel", "error", "-y", "-ss", String(a0), "-t", String(dur), "-i", audio, "-af", L.VOICE_FILTER, "-f", "null", "-"], { cwd: job }).then(function () { return true; });
             }).then(function (r) {
                 clearInterval(tick);
                 if (!r || !running || running.cancelled) return;
-                finish(info, hint, job, a0);
+                finish(info, hint, job, a0, outs);
             });
             });
         }
 
-        function finish(info, hint, job, a0) {
-            var heard = L.readWhisperWords(fs.readFileSync(path.join(job, "out.json"), "utf8"));
+        function finish(info, hint, job, a0, outs) {
+            var heard = L.mergeWords(outs.map(function (f) { return L.readWhisperWords(fs.readFileSync(f, "utf8")); }));
             var userWords = String(hint || "").split(/\s+/).map(L.trim).filter(Boolean);
             var words, aligned = false, matched = 0;
             if (userWords.length) {
