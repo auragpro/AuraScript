@@ -1940,7 +1940,9 @@
             try { var sls = comp.selectedLayers; if (sls && sls.length) { selL = sls[0]; for (var si = 1; si < sls.length; si++) if (sls[si].inPoint > selL.inPoint) selL = sls[si]; } } catch (eS) {}
             if (selL && String(selL.comment).indexOf("AURAPIN") === 0) selL = null;
             if (selL) lastIn = selL.inPoint;
-            if (!o.atCursor) for (mi = 0; mi < marks.length; mi++) if (marks[mi] > lastIn + fd / 2 && !isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
+            var mStart = 0;
+            if (selL) { for (mi = 0; mi < marks.length; mi++) if (marks[mi] >= selL.outPoint - fd / 2 && !isUsed(marks[mi])) break; mStart = mi < marks.length ? mi : 0; }
+            if (!o.atCursor) for (mi = mStart; mi < marks.length; mi++) if (marks[mi] > lastIn + fd / 2 && !isUsed(marks[mi])) { t = marks[mi]; next = (mi + 1 < marks.length) ? marks[mi + 1] : null; break; }
             var onMarker = t !== null;
             if (!onMarker) t = comp.time;
             var srcLen = item.duration || 1;
@@ -2007,6 +2009,7 @@
                 }
                 try { var sw = L.source.width, sh = L.source.height; if (sw && sh && (sw !== comp.width || sh !== comp.height)) { var sc = Math.max(comp.width / sw, comp.height / sh) * 100; L.property("ADBE Transform Group").property("ADBE Scale").setValue([sc, sc]); L.property("ADBE Transform Group").property("ADBE Position").setValue([comp.width / 2, comp.height / 2]); } } catch (eS2) {}
                 try { if (L.hasAudio) L.audioEnabled = false; } catch (eA) {}
+                try { if (o.cid) L.comment = String(L.comment).replace(/\|id=[^|]*/g, "") + "|id=" + String(o.cid).replace(/[^A-Za-z0-9_-]/g, ""); } catch (eId) {}
                 if (o.remap) { try { L.frameBlendingType = FrameBlendingType.PIXEL_MOTION; comp.frameBlending = true; } catch (fbE) {} }
                 else { try { L.frameBlendingType = FrameBlendingType.NO_FRAME_BLEND; } catch (fbE2) {} }
                 return ok("\u00ab " + L.name + " \u00bb pos\u00e9 " + (onMarker ? "sur le marqueur \u00e0 " : (o.atCursor ? "\u00e0 la barre bleue \u00e0 " : "au curseur (aucun marqueur libre) \u00e0 ")) + (Math.round(t * 100) / 100) + " s.", { t: t });
@@ -2057,7 +2060,7 @@
             if (!(comp instanceof CompItem)) return ok("", []);
             for (i = 1; i <= comp.numLayers; i++) {
                 L = comp.layer(i);
-                try { if (L.source && L.source instanceof FootageItem && L.source.file) out.push({ p: L.source.file.fsName, o: Math.round((L.inPoint - L.startTime) * 1000) / 1000, r: L.timeRemapEnabled ? 1 : 0 }); } catch (e1) {}
+                try { if (L.source && L.source instanceof FootageItem && L.source.file) { var mId = String(L.comment).match(/\|id=([^|]*)/); out.push({ p: L.source.file.fsName, o: Math.round((L.inPoint - L.startTime) * 1000) / 1000, r: L.timeRemapEnabled ? 1 : 0, id: mId ? mId[1] : "" }); } } catch (e1) {}
             }
             return ok("", out);
         } catch (e) { return ok("", []); }
