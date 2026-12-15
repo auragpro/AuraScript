@@ -1,5 +1,5 @@
 {
-  "version": "4.3.8",
+  "version": "4.3.9",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,9 +9,21 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Allonger le début d'un clip avec time remap montre les vraies images d'avant (plus bloqué sur la 1re frame) ; la courbe reste la même"
+    "Courbe par catégorie : clic droit sur une catégorie pour lui choisir sa courbe (un 〜 s'affiche à côté)",
+    "Avec un clip sélectionné, le nouveau clip va sur le marqueur libre juste après la fin de ce clip",
+    "« Utilisé » s'affiche seulement sur le clip que tu as vraiment posé (plus sur tous les clips de la même vidéo)",
+    "Images exactes dans l'éditeur : plus de décalage d'une frame sur les points et le début"
   ],
   "history": [
+    {
+      "v": "4.3.9",
+      "notes": [
+        "Courbe par catégorie : clic droit sur une catégorie pour lui choisir sa courbe (un 〜 s'affiche à côté)",
+        "Avec un clip sélectionné, le nouveau clip va sur le marqueur libre juste après la fin de ce clip",
+        "« Utilisé » s'affiche seulement sur le clip que tu as vraiment posé (plus sur tous les clips de la même vidéo)",
+        "Images exactes dans l'éditeur : plus de décalage d'une frame sur les points et le début"
+      ]
+    },
     {
       "v": "4.3.8",
       "notes": [
