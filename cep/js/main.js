@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.4.3";
+    var VERSION = "4.4.4";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -465,29 +465,44 @@
                 return (r.code === 0 && f) ? path.join(dir, f) : null;
             }).catch(function () { return null; });
         }
+        function needFF() {
+            var f = ffmpegPath(); if (f) return Promise.resolve(f);
+            return (window.__getFF ? window.__getFF() : Promise.resolve(false)).then(function () { return ffmpegPath(); });
+        }
+        function to60(src, url) {
+            return needFF().then(function (ff) {
+                if (!ff) return src;
+                var out = src.replace(/\.[^.]+$/, "") + "_60.mov";
+                status("Conversion en 60 i/s sans perte (ProRes)...");
+                return spawnText(ff, ["-hide_banner", "-loglevel", "error", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-vf", "fps=60", "-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", "-vendor", "apl0", "-c:a", "pcm_s16le", out]).then(function (x) {
+                    if (x.code === 0 && fs.existsSync(out)) { try { fs.unlinkSync(src); } catch (e) {} saveLink(out, url); return out; }
+                    return src;
+                });
+            });
+        }
         function downloadTikTok(url) {
-            return ensureYtdlp().then(function (exe) {
+            return needFF().then(ensureYtdlp).then(function (exe) {
                 var dir = path.join(process.env.APPDATA || os.homedir(), "AuraScript", "videos");
                 fs.mkdirSync(dir, { recursive: true });
                 var name = "tiktok_" + stamp();
                 var args = ["--no-playlist", "--newline", "--no-part", "--restrict-filenames",
-                    "-f", "b[vcodec^=h264]/b[vcodec^=avc1]/bv*[vcodec^=avc1]+ba/b",
-                    "--merge-output-format", "mp4", "-o", path.join(dir, name + ".%(ext)s")];
+                    "-f", "bv*+ba/b", "-S", "res,br,fps,vbr,abr",
+                    "--merge-output-format", "mkv", "-o", path.join(dir, name + ".%(ext)s")];
                 var ff = ffmpegPath();
                 if (ff) args.push("--ffmpeg-location", path.dirname(ff));
                 args.push(url);
                 function find() {
-                    var f = fs.readdirSync(dir).filter(function (n) { return n.indexOf(name + ".") === 0 && /\.(mp4|mov|m4v)$/i.test(n); })[0];
+                    var f = fs.readdirSync(dir).filter(function (n) { return n.indexOf(name + ".") === 0 && /\.(mp4|mov|m4v|mkv|webm)$/i.test(n); })[0];
                     return f ? path.join(dir, f) : null;
                 }
                 status("Téléchargement de la vidéo TikTok...");
                 return runYtdlp(exe, args).then(function (r) {
                     var f = find();
-                    if (r.code === 0 && f) { saveLink(f, url); return f; }
+                    if (r.code === 0 && f) { saveLink(f, url); return to60(f, url); }
                     status("Mise à jour de yt-dlp...");
                     return runYtdlp(exe, ["-U"]).then(function () { return runYtdlp(exe, args); }).then(function (r2) {
                         var f2 = find();
-                        if (r2.code === 0 && f2) { saveLink(f2, url); return f2; }
+                        if (r2.code === 0 && f2) { saveLink(f2, url); return to60(f2, url); }
                         var why = (r2.out.match(/ERROR:.*$/m) || [""])[0];
                         throw new Error("Impossible de récupérer cette vidéo TikTok." + (why ? "\n\n" + why.slice(0, 300) : "") + "\n\nVérifie que le lien est public et réessaie.");
                     });
@@ -554,6 +569,7 @@
             }).then(function () { ttBusy = false; box.disabled = false; btn.disabled = false; });
         }
         function extractAudio() {
+            if (fs && cp && !ffmpegPath() && window.__getFF) { window.__getFF().then(function () { if (ffmpegPath()) extractAudio(); else host("splitAudio").then(function (r) { showResult(r); }); }); return; }
             var ff = (fs && cp) ? ffmpegPath() : null;
             if (!ff) { host("splitAudio").then(function (r) { showResult(r); }); return; }
             host("videoLayers").then(function (r) {
@@ -570,7 +586,7 @@
                     (link ? (status("R\u00e9cup\u00e9ration du son original en haute qualit\u00e9..."), bestAudio(link, base)) : Promise.resolve(null)).then(function (src) {
                         srcAudio = src;
                         status("Conversion en MP3 haute qualit\u00e9...");
-                        return spawnText(ff, ["-hide_banner", "-loglevel", "error", "-y", "-i", src || v.path, "-vn", "-map", "0:a:0", "-c:a", "libmp3lame", "-b:a", "320k", mp3]);
+                        return spawnText(ff, ["-hide_banner", "-loglevel", "error", "-y", "-i", src || v.path, "-vn", "-map", "0:a:0", "-c:a", "libmp3lame", "-b:a", "320k", "-compression_level", "0", mp3]);
                     }).then(function (x) {
                         if (srcAudio) { try { fs.unlinkSync(srcAudio); } catch (e) {} }
                         if (x.code === 0 && fs.existsSync(mp3)) return mp3;
@@ -2070,6 +2086,7 @@
         }
 
         var ffP = null;
+        window.__getFF = function () { return getFF(); };
         function getFF() {
             if (ffmpeg()) return Promise.resolve(true);
             if (ffP) return ffP;
