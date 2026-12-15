@@ -1776,16 +1776,22 @@
         if (!(comp instanceof CompItem)) return;
         for (var i = 1; i <= comp.numLayers; i++) {
             try {
-                var L = comp.layer(i), cm = String(L.comment), m = cm.match(/\|r0=([0-9.eE+-]+)/);
-                if (!m || cm.indexOf(VALO_TAG) !== 0) continue;
-                var off = cm.indexOf("|off") >= 0;
-                if (L.timeRemapEnabled) { if (off) L.comment = cm.replace("|off", ""); continue; }
-                if (off) continue;
-                var r0 = parseFloat(m[1]), inP = L.inPoint, outP = L.outPoint;
+                var L = comp.layer(i), cm = String(L.comment);
+                if (cm.indexOf(VALO_TAG) !== 0 || cm.indexOf(VALO_TAG + ":G") === 0) continue;
+                var m = cm.match(/\|r0=([0-9.eE+-]+)/), mi = cm.match(/\|ip=([0-9.eE+-]+)/), off = cm.indexOf("|off") >= 0;
+                if (L.timeRemapEnabled) {
+                    var p = L.property("ADBE Time Remapping");
+                    if (p.numKeys < 1) continue;
+                    var r = Math.round(p.valueAtTime(L.inPoint, false) * 100000) / 100000, ip = Math.round(L.inPoint * 100000) / 100000;
+                    if (!m || parseFloat(m[1]) !== r || !mi || parseFloat(mi[1]) !== ip || off)
+                        L.comment = cm.replace(/\|r0=[^|]*/g, "").replace(/\|ip=[^|]*/g, "").replace("|off", "") + "|r0=" + r + "|ip=" + ip;
+                    continue;
+                }
+                if (!m || off) continue;
+                var r0 = parseFloat(m[1]), inP = mi ? parseFloat(mi[1]) : L.inPoint, outP = L.outPoint;
                 L.startTime = inP - r0;
                 L.inPoint = inP;
-                var end = L.startTime + L.source.duration;
-                L.outPoint = Math.min(outP, end);
+                L.outPoint = Math.min(Math.max(outP, inP + comp.frameDuration), L.startTime + L.source.duration);
                 try { L.frameBlendingType = FrameBlendingType.NO_FRAME_BLEND; } catch (eFb) {}
                 L.comment = cm + "|off";
             } catch (e) {}
