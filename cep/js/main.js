@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.4.1";
+    var VERSION = "4.4.2";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1726,22 +1726,56 @@
             });
         }
         function renameCat(c) {
-            var cc = data.catCurve || (data.catCurve = {});
-            var opts = [{ value: "", label: "— Courbe choisie en haut —" }].concat(lib.map(function (k) { return { value: k.id, label: k.name }; }));
-            modal("Catégorie « " + c + " » : nom et courbe", { input: c, select: opts, selectLabel: "Courbe pour cette catégorie", selected: cc[c] || "" }).then(function (r) {
-                if (!r) return;
-                var nv = r.sel || "";
-                if ((cc[c] || "") !== nv) { if (nv) cc[c] = nv; else delete cc[c]; save(); render(); status(nv ? "Les clips de « " + c + " » utiliseront la courbe « " + ((lib.filter(function (k) { return k.id === nv; })[0] || {}).name || "") + " »." : "« " + c + " » utilise la courbe choisie en haut."); }
-                var v = String((r && r.text !== undefined ? r.text : r) || "").replace(/^\s+|\s+$/g, "");
-                if (!v || v === "true" || v === c || v.toUpperCase() === "TOUT") return;
-                if (CATS.indexOf(v) >= 0) { status("La catégorie « " + v + " » existe déjà."); return; }
-                CATS[CATS.indexOf(c)] = v;
-                if (cc[c]) { cc[v] = cc[c]; delete cc[c]; }
-                data.cuts.forEach(function (k) { if (k.cat === c) k.cat = v; });
-                data.clips.forEach(function (x) { x.tags = x.tags.map(function (t) { return t === c ? v : t; }); });
-                if (filter === c) filter = v;
-                sortAll(); save(); render();
-            });
+            var cc = data.catCurve || (data.catCurve = {}), sel = cc[c] || "";
+            var ov = document.createElement("div"); ov.className = "modal";
+            var box = document.createElement("div"); box.className = "modal-box vl-ccbox"; ov.appendChild(box);
+            var tt = document.createElement("div"); tt.className = "modal-text"; tt.textContent = "Catégorie « " + c + " »"; box.appendChild(tt);
+            var inp = document.createElement("input"); inp.type = "text"; inp.value = c; inp.spellcheck = false; box.appendChild(inp);
+            var lb = document.createElement("div"); lb.className = "vl-cclbl"; lb.textContent = "Courbe pour cette catégorie"; box.appendChild(lb);
+            var grid = document.createElement("div"); grid.className = "thumbs vl-ccgrid"; box.appendChild(grid);
+            var tiles = [];
+            function tile(k) {
+                var d = document.createElement("div"); d.className = "thumb" + ((k ? k.id : "") === sel ? " sel" : "");
+                if (k) { var cv = document.createElement("canvas"); d.appendChild(cv); d.title = k.name; }
+                else { d.className += " vl-ccnone"; d.textContent = "Celle d'en haut"; d.title = "Utiliser la courbe choisie en haut de l'onglet Clips"; }
+                d.onclick = function () { sel = k ? k.id : ""; tiles.forEach(function (x) { x.d.classList.toggle("sel", (x.k ? x.k.id : "") === sel); if (x.k) thumb(x.d.querySelector("canvas"), x.k, (x.k.id === sel)); }); };
+                d.ondblclick = function () { d.onclick(); done(true); };
+                grid.appendChild(d); tiles.push({ d: d, k: k });
+            }
+            tile(null); lib.forEach(tile);
+            var row = document.createElement("div"); row.className = "row end";
+            var bc = document.createElement("button"); bc.className = "btn"; bc.textContent = "Annuler";
+            var bo = document.createElement("button"); bo.className = "btn primary"; bo.textContent = "OK";
+            row.appendChild(bc); row.appendChild(bo); box.appendChild(row);
+            document.body.appendChild(ov);
+            requestAnimationFrame(function () { tiles.forEach(function (x) { if (x.k) thumb(x.d.querySelector("canvas"), x.k, x.k.id === sel); }); inp.focus(); inp.select(); });
+            function done(okk) {
+                if (ov.parentNode) ov.parentNode.removeChild(ov);
+                document.removeEventListener("keydown", kd, true);
+                if (!okk) return;
+                if ((cc[c] || "") !== sel) {
+                    if (sel) cc[c] = sel; else delete cc[c];
+                    var kn = (lib.filter(function (k) { return k.id === sel; })[0] || {}).name || "";
+                    status(sel ? "Les clips de « " + c + " » utiliseront la courbe « " + kn + " »." : "« " + c + " » utilise la courbe choisie en haut.");
+                }
+                var v = String(inp.value || "").replace(/^\s+|\s+$/g, "");
+                if (v && v !== c && v.toUpperCase() !== "TOUT") {
+                    if (CATS.indexOf(v) >= 0) status("La catégorie « " + v + " » existe déjà.");
+                    else {
+                        CATS[CATS.indexOf(c)] = v;
+                        if (cc[c]) { cc[v] = cc[c]; delete cc[c]; }
+                        data.cuts.forEach(function (k) { if (k.cat === c) k.cat = v; });
+                        data.clips.forEach(function (x) { x.tags = x.tags.map(function (t) { return t === c ? v : t; }); });
+                        if (filter === c) filter = v;
+                        sortAll();
+                    }
+                }
+                save(); render();
+            }
+            function kd(e) { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); } else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); done(true); } }
+            document.addEventListener("keydown", kd, true);
+            bc.onclick = function () { done(false); }; bo.onclick = function () { done(true); };
+            ov.addEventListener("mousedown", function (e) { if (e.target === ov) done(false); });
         }
 
         function curCurve() { for (var i = 0; i < lib.length; i++) if (lib[i].id === curId) return lib[i]; return null; }
