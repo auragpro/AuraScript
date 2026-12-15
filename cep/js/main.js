@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.4.7";
+    var VERSION = "4.4.8";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -583,7 +583,7 @@
                     var base = path.join(dir, path.basename(v.path).replace(/\.[^.]+$/, "").replace(/[^\w\-]+/g, "_").slice(0, 60) + "_" + stamp());
                     status("Extraction du son en MP3" + (list.length > 1 ? " (" + i + "/" + list.length + ")" : "") + "...");
                     var mp3 = base + ".mp3", link = readLink(v.path), srcAudio = null;
-                    (link ? (status("R\u00e9cup\u00e9ration du son original en haute qualit\u00e9..."), bestAudio(link, base)) : Promise.resolve(null)).then(function (src) {
+                    Promise.resolve(null).then(function (src) {
                         srcAudio = src;
                         status("Conversion en MP3 haute qualit\u00e9...");
                         return spawnText(ff, ["-hide_banner", "-loglevel", "error", "-y", "-i", src || v.path, "-vn", "-map", "0:a:0", "-c:a", "libmp3lame", "-b:a", "320k", "-compression_level", "0", mp3]);
