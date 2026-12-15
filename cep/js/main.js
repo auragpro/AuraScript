@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.4.4";
+    var VERSION = "4.4.5";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1308,7 +1308,16 @@
         var BIN_URL = "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.2/whisper-bin-x64.zip";
         var FF_URLS = ["https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-win64-lgpl-shared-9.0.zip",
                        "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip"];
-        var MODEL = { name: "ggml-small-q5_1.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin", size: 190085487, min: 180000000, dtw: "small" };
+        var HF = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
+        var MODELS = {
+            faible: { name: "ggml-base-q5_1.bin", size: 59707625, min: 50000000, dtw: "base", mb: 60, args: ["-bo", "1"], pre: false },
+            moyen: { name: "ggml-small-q5_1.bin", size: 190085487, min: 180000000, dtw: "small", mb: 190, args: ["-bs", "5", "-bo", "5"], pre: true },
+            fort: { name: "ggml-large-v3-turbo-q5_0.bin", size: 574041195, min: 540000000, dtw: "large.v3.turbo", mb: 575, args: ["-bs", "8", "-bo", "8", "-et", "2.8", "-lpt", "-1.2"], pre: true }
+        };
+        var LANGS = { fr: "Paroles de chanson en francais.", en: "Song lyrics in English.", ko: "", pt: "Letra de musica em portugues do Brasil.", es: "Letra de cancion en espanol." };
+        function qual() { var v = ($("detQual") || {}).value; return MODELS[v] ? v : "moyen"; }
+        function lang() { var v = ($("detLang") || {}).value; return LANGS.hasOwnProperty(v) ? v : "fr"; }
+        var MODEL = MODELS.moyen;
         var running = null;
 
         function whDir() { return path.join(process.env.APPDATA || os.homedir(), "AuraScript", "whisper"); }
@@ -1322,7 +1331,7 @@
         }
         function whisperExe() { return findFile(path.join(whDir(), "bin"), /^whisper-cli\.exe$/i, 0); }
         function ffmpegExe() { return findFile(path.join(whDir(), "ffmpeg"), /^ffmpeg\.exe$/i, 0); }
-        function modelOk() { try { return fs.statSync(path.join(whDir(), MODEL.name)).size > MODEL.min; } catch (e) { return false; } }
+        function modelOk() { MODEL = MODELS[qual()]; try { return fs.statSync(path.join(whDir(), MODEL.name)).size > MODEL.min; } catch (e) { return false; } }
 
         function lowPriority(pid) {
             try { os.setPriority(pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) {}
@@ -1375,7 +1384,6 @@
                 ["ffplay.exe", "ffprobe.exe"].forEach(function (n) { rmrf(path.join(path.dirname(ff), n)); });
                 ["doc", "include", "lib", "presets"].forEach(function (n) { rmrf(path.join(path.dirname(path.dirname(ff)), n)); });
             }
-            rmrf(path.join(whDir(), "ggml-large-v3-turbo-q5_0.bin"));
         }
 
         function install() {
@@ -1408,7 +1416,7 @@
                 chain = chain.then(function (ok) {
                     if (!ok) return false;
                     var part = path.join(dir, "model.part");
-                    return download(MODEL.url, part, "Téléchargement du modèle IA", MODEL.size).then(function (ok2) {
+                    return download(HF + MODEL.name, part, "Téléchargement du modèle IA (" + qual() + ")", MODEL.size).then(function (ok2) {
                         if (!ok2) return false;
                         fs.renameSync(part, path.join(dir, MODEL.name));
                         return true;
@@ -1443,7 +1451,7 @@
                     return;
                 }
                 var need = !whisperExe() || !ffmpegExe() || !modelOk();
-                var ask = need ? modal("Première utilisation : AuraScript va télécharger le moteur de reconnaissance des paroles et l'outil d'analyse du son (environ 300 Mo, une seule fois).\n\nContinuer ?") : Promise.resolve(true);
+                var ask = need ? modal("AuraScript va télécharger ce qu'il faut pour la détection " + qual() + " (environ " + (MODEL.mb + (whisperExe() ? 0 : 40) + (ffmpegExe() ? 0 : 60)) + " Mo, une seule fois).\n\nContinuer ?") : Promise.resolve(true);
                 ask.then(function (yes) {
                     if (!yes) return;
                     running = { procs: [], cancelled: false };
@@ -1468,11 +1476,18 @@
 
             var a0 = Math.max(0, info.srcIn - 3), dur = info.srcOut + 1 - a0;
             var threads = Math.max(2, Math.min(8, Math.floor((os.cpus() || []).length / 2) || 4));
-            var args = ["-m", path.join(dir, MODEL.name), "-f", audio, "-l", "auto", "-t", String(threads),
-                "-ml", "1", "-sow", "-ojf", "-pp", "-sns", "-dtw", MODEL.dtw, "-nfa", "-of", path.join(job, "out")];
+            MODEL = MODELS[qual()];
+            var lg = lang(), src = audio, ffx = ffmpegExe();
+            var prep = (MODEL.pre && ffx) ? (status("Isolation de la voix..."), run(ffx, ["-hide_banner", "-loglevel", "error", "-y", "-i", audio, "-af",
+                "aformat=channel_layouts=stereo,dialoguenhance=original=0.15:enhance=2,pan=mono|c0=FC,highpass=f=80,lowpass=f=8000,dynaudnorm=f=150:g=15,aresample=16000",
+                "-ac", "1", "-c:a", "pcm_s16le", path.join(job, "voice.wav")], { cwd: job }).then(function (r) { if (r.code === 0 && exists(path.join(job, "voice.wav"))) src = path.join(job, "voice.wav"); })) : Promise.resolve();
+            prep.then(function () {
+            if (!running || running.cancelled) return;
+            var args = ["-m", path.join(dir, MODEL.name), "-f", src, "-l", lg, "-t", String(threads),
+                "-ml", "1", "-sow", "-ojf", "-pp", "-sns", "-dtw", MODEL.dtw, "-nfa", "-of", path.join(job, "out")].concat(MODEL.args);
             if (a0 > 0) args.push("-ot", String(Math.round(a0 * 1000)));
             args.push("-d", String(Math.round(dur * 1000)));
-            var prompt = L.promptFromLyrics(hint);
+            var prompt = L.promptFromLyrics(hint) || LANGS[lg];
             if (prompt) args.push("--prompt", prompt);
 
             var t0 = Date.now(), pct = 0;
@@ -1497,6 +1512,7 @@
                 clearInterval(tick);
                 if (!r || !running || running.cancelled) return;
                 finish(info, hint, job, a0);
+            });
             });
         }
 
@@ -1537,6 +1553,11 @@
     })();
 
     $("btnDetect").onclick = function () { Detect.start(); };
+    ["detQual", "detLang"].forEach(function (id) {
+        var el = $(id); if (!el) return;
+        try { var sv = localStorage.getItem("aura." + id); if (sv) el.value = sv; } catch (e) {}
+        el.onchange = function () { try { localStorage.setItem("aura." + id, el.value); } catch (e) {} };
+    });
 
     var REMOTE = "https://raw.githubusercontent.com/auragpro/AuraScript/main/cep/";
     var API = "https://api.github.com/repos/auragpro/AuraScript/contents/cep/";
