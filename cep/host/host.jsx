@@ -1827,6 +1827,15 @@
         for (var k = 1; k <= p.numKeys; k++) a.push(Math.round(p.keyTime(k) * 1000) + "_" + Math.round(p.keyValue(k) * 1000));
         return a.join(",");
     }
+    var VALO_CLAMP = "// AuraScript clamp\nvar d = Math.max(0, source.duration - source.frameDuration);\nclamp(value, 0, d);";
+    function valoClamp(L) {
+        try {
+            var p = L.property("ADBE Time Remapping"), ex = String(p.expression);
+            if (ex === VALO_CLAMP && p.expressionEnabled) return;
+            if (ex && (ex.indexOf("// AuraScript") !== 0 || ex.indexOf("// AuraScript courbe") === 0)) return;
+            p.expression = VALO_CLAMP; p.expressionEnabled = true;
+        } catch (e) {}
+    }
     function valoPreroll(comp) {
         if (!(comp instanceof CompItem)) return;
         var fd = comp.frameDuration;
@@ -1835,6 +1844,7 @@
                 var L = comp.layer(i), cm = String(L.comment);
                 if (cm.indexOf(VALO_TAG) !== 0 || cm.indexOf(VALO_TAG + ":G") === 0 || !L.timeRemapEnabled) continue;
                 var p = L.property("ADBE Time Remapping"), pre = cm.indexOf("|pre=1") >= 0, k0 = pre ? 2 : 1;
+                valoClamp(L);
                 if (p.numKeys < k0 + 1) continue;
                 var tK = p.keyTime(k0), vK = p.keyValue(k0);
                 var firstT = p.keyTime(1);
@@ -1873,8 +1883,9 @@
                 if (!segs || !segs.length || p.numKeys < 2) continue;
                 var km = cm.match(/\|kt=([^|]*)/), sig = valoSig(p);
                 var hadEx = String(p.expression).indexOf("// AuraScript courbe") === 0;
+                if (!hadEx) valoClamp(L);
                 if (km && km[1] === sig && !hadEx) continue;
-                if (hadEx) { try { p.expression = ""; } catch (eE) {} }
+                if (hadEx) { try { p.expression = ""; } catch (eE) {} valoClamp(L); }
                 var pm = cm.match(/\|pre=1/) ? 1 : 0;
                 for (var s2 = 1 + pm; s2 < p.numKeys; s2++) applyBezToSegment(p, s2, s2 + 1, segs[(s2 - 1 - pm) % segs.length]);
                 var cs = [];
@@ -1904,6 +1915,7 @@
         var segs = 0;
         for (var s = 1; s < p.numKeys; s++) if (applyBezToSegment(p, s, s + 1, bezForSegment(curve, "normal", s - 1))) segs++;
         try { if (String(p.expression).indexOf("// AuraScript courbe") === 0) p.expression = ""; } catch (eX) {}
+        valoClamp(L);
         try {
             var cm = String(L.comment).replace(/\|cs=[^|]*/g, "").replace(/\|kt=[^|]*/g, ""), cs = [];
             for (var q = 0; q < curve.segs.length; q++) cs.push(curve.segs[q].join(","));
@@ -2016,6 +2028,7 @@
                     L.inPoint = t; L.outPoint = t + D;
                     if (c) valoCurveOnLayer(L, c);
                     try { L.comment = String(L.comment) + "|r0=" + Math.round(p.keyValue(1) * 100000) / 100000; } catch (eR0) {}
+                    valoClamp(L);
                 } else {
                     L.startTime = t - a;
                     L.inPoint = t; L.outPoint = Math.min(t + D, t + (b - a));
