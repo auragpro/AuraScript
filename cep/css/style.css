@@ -697,3 +697,10 @@ body.locked > *:not(.lock) { visibility: hidden; }
 .vl-switch input:checked+.sl{background:var(--accent,#a78bfa)}
 .vl-switch input:checked+.sl:before{transform:translateX(14px)}
 .vl-endrow.vl-off{opacity:.4;pointer-events:none}
+.vl-ccbox{width:min(92vw,420px)}
+.vl-ccbox input{width:100%;box-sizing:border-box;margin:6px 0 10px}
+.vl-cclbl{font-size:11px;opacity:.7;margin-bottom:6px}
+.vl-ccgrid{grid-template-columns:repeat(auto-fill,minmax(78px,1fr));max-height:260px;margin-bottom:10px}
+.vl-ccgrid .thumb{height:50px}
+.vl-ccgrid .thumb canvas{height:100%}
+.vl-ccnone{align-items:center;justify-content:center;font-size:10px;text-align:center;padding:2px;opacity:.85}
