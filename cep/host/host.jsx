@@ -1745,15 +1745,22 @@
             return ok("In / out lus sur \u00ab " + L.name + " \u00bb.", { inT: Math.round(Math.min(a, b) * 1000) / 1000, outT: Math.round(Math.max(a, b) * 1000) / 1000, path: L.source.file.fsName });
         } catch (e) { return fail("Erreur : " + e.message); }
     };
+    function valoConform(it) {
+        try {
+            var ms = it.mainSource, fr = ms.conformFrameRate || it.frameRate || ms.nativeFrameRate, rf = Math.round(fr);
+            if (rf > 0 && Math.abs(fr - rf) > 0.0005 && Math.abs(fr - rf) < 0.5) ms.conformFrameRate = rf;
+        } catch (e) {}
+        return it;
+    }
     function valoFootage(path) {
         var f = new File(path); if (!f.exists) return null;
         for (var i = 1; i <= app.project.numItems; i++) {
             var it = app.project.item(i);
-            try { if (it instanceof FootageItem && it.file && it.file.fsName === f.fsName) return it; } catch (e) {}
+            try { if (it instanceof FootageItem && it.file && it.file.fsName === f.fsName) return valoConform(it); } catch (e) {}
         }
         var item = app.project.importFile(new ImportOptions(f));
         try { item.parentFolder = app.project.rootFolder; } catch (e2) {}
-        return item;
+        return valoConform(item);
     }
     function valoUnfold() {
         for (var j = app.project.numItems; j >= 1; j--) {
@@ -2055,6 +2062,7 @@
             var comp = app.project.activeItem, out = [], i, L;
             try { valoProxies(); } catch (eP) {}
             try { valoRemapOff(comp); } catch (eO) {}
+            try { if (comp instanceof CompItem) for (var ci = 1; ci <= comp.numLayers; ci++) { var CL = comp.layer(ci); if (String(CL.comment).indexOf(VALO_TAG) === 0 && CL.source instanceof FootageItem) valoConform(CL.source); } } catch (eCf) {}
             try { valoPreroll(comp); } catch (eR) {}
             try { valoCurveFix(comp); } catch (eF) {}
             if (!(comp instanceof CompItem)) return ok("", []);
