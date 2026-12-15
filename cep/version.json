@@ -1,5 +1,5 @@
 {
-  "version": "4.4.6",
+  "version": "4.4.7",
   "beta": [
     "AURA-NYCP-RQ2E-52SK"
   ],
@@ -12,9 +12,15 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Préparation des versions d'essai (rien ne change pour toi)"
+    "[ESSAI] Plusieurs langues à la fois pour les paroles : Coréen + Anglais, Français + Anglais, Espagnol + Anglais, Portugais (Brésil) + Anglais"
   ],
   "history": [
+    {
+      "v": "4.4.7",
+      "notes": [
+        "[ESSAI] Plusieurs langues à la fois pour les paroles : Coréen + Anglais, Français + Anglais, Espagnol + Anglais, Portugais (Brésil) + Anglais"
+      ]
+    },
     {
       "v": "4.4.6",
       "notes": [
