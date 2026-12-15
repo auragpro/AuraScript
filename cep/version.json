@@ -1,5 +1,5 @@
 {
-  "version": "4.4.7",
+  "version": "4.4.8",
   "beta": [
     "AURA-NYCP-RQ2E-52SK"
   ],
@@ -12,9 +12,15 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "[ESSAI] Plusieurs langues à la fois pour les paroles : Coréen + Anglais, Français + Anglais, Espagnol + Anglais, Portugais (Brésil) + Anglais"
+    "[ESSAI] Extraire l'audio : le MP3 vient du son de la vidéo elle-même, donc parfaitement calé dessus (avant il pouvait être décalé)"
   ],
   "history": [
+    {
+      "v": "4.4.8",
+      "notes": [
+        "[ESSAI] Extraire l'audio : le MP3 vient du son de la vidéo elle-même, donc parfaitement calé dessus (avant il pouvait être décalé)"
+      ]
+    },
     {
       "v": "4.4.7",
       "notes": [
