@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.3.8";
+    var VERSION = "4.3.9";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1726,11 +1726,17 @@
             });
         }
         function renameCat(c) {
-            modal("Renommer la catégorie « " + c + " » :", { input: c }).then(function (v) {
-                v = String((v && v.text !== undefined ? v.text : v) || "").replace(/^\s+|\s+$/g, "");
+            var cc = data.catCurve || (data.catCurve = {});
+            var opts = [{ value: "", label: "— Courbe choisie en haut —" }].concat(lib.map(function (k) { return { value: k.id, label: k.name }; }));
+            modal("Catégorie « " + c + " » : nom et courbe", { input: c, select: opts, selectLabel: "Courbe pour cette catégorie", selected: cc[c] || "" }).then(function (r) {
+                if (!r) return;
+                var nv = r.sel || "";
+                if ((cc[c] || "") !== nv) { if (nv) cc[c] = nv; else delete cc[c]; save(); render(); status(nv ? "Les clips de « " + c + " » utiliseront la courbe « " + ((lib.filter(function (k) { return k.id === nv; })[0] || {}).name || "") + " »." : "« " + c + " » utilise la courbe choisie en haut."); }
+                var v = String((r && r.text !== undefined ? r.text : r) || "").replace(/^\s+|\s+$/g, "");
                 if (!v || v === "true" || v === c || v.toUpperCase() === "TOUT") return;
                 if (CATS.indexOf(v) >= 0) { status("La catégorie « " + v + " » existe déjà."); return; }
                 CATS[CATS.indexOf(c)] = v;
+                if (cc[c]) { cc[v] = cc[c]; delete cc[c]; }
                 data.cuts.forEach(function (k) { if (k.cat === c) k.cat = v; });
                 data.clips.forEach(function (x) { x.tags = x.tags.map(function (t) { return t === c ? v : t; }); });
                 if (filter === c) filter = v;
@@ -1739,6 +1745,12 @@
         }
 
         function curCurve() { for (var i = 0; i < lib.length; i++) if (lib[i].id === curId) return lib[i]; return null; }
+        function curveFor(c) {
+            var cc = data.catCurve || {}, t = c.tags || [], k = cutObj(c.cut), cands = t.slice();
+            if (k && k.cat) cands.unshift(k.cat);
+            for (var i = 0; i < cands.length; i++) { var id = cc[cands[i]]; if (id) for (var j = 0; j < lib.length; j++) if (lib[j].id === id) return lib[j]; }
+            return curCurve();
+        }
         function thumb(cv, c, sel) {
             var f = fitCanvas(cv); f.g.clearRect(0, 0, f.w, f.h);
             if (!c) return;
@@ -1796,7 +1808,9 @@
                     });
                 };
                 if (c !== "TOUT" && !catDel) {
-                    b.title = "Clic droit ou double clic : renommer\nGlisse un clip ici pour l'ajouter à cette catégorie";
+                    var ccv = (data.catCurve || {})[c], ccn = ccv ? ((lib.filter(function (k) { return k.id === ccv; })[0] || {}).name || "") : "";
+                    if (ccn) b.textContent += " 〜";
+                    b.title = (ccn ? "Courbe : " + ccn + "\n" : "") + "Clic droit ou double clic : renommer / choisir sa courbe\nGlisse un clip ici pour l'ajouter à cette catégorie";
                     dropTarget(b, function () { return true; }, function (x) { if (x.tags.indexOf(c) < 0) x.tags.push(c); status("« " + x.name + " » ajouté à « " + c + " »."); });
                     b.addEventListener("contextmenu", function (e) { e.preventDefault(); renameCat(c); });
                     b.addEventListener("dblclick", function (e) { e.preventDefault(); renameCat(c); });
@@ -1993,9 +2007,11 @@
         var used = [], usedT = 0;
         function norm(p) { return String(p || "").replace(/\//g, "\\").toLowerCase(); }
         function isUsed(c) {
+            for (var q = 0; q < used.length; q++) if (used[q].id) { if (used[q].id === c.id) return true; }
             var p = norm(c.path);
             var part = c.inT && c.outT;
-            for (var i = 0; i < used.length; i++) if (norm(used[i].p) === p && (part ? Math.abs(used[i].o - c.inT) < 0.05 : true)) return true;
+            var same = 0; for (var z = 0; z < data.clips.length; z++) if (norm(data.clips[z].path) === p) same++;
+            for (var i = 0; i < used.length; i++) if (!used[i].id && norm(used[i].p) === p && (part ? Math.abs(used[i].o - c.inT) < 0.05 : same < 2)) return true;
             return false;
         }
         function refreshUsed() {
@@ -2016,7 +2032,7 @@
             inserting = true;
             status("Pose de « " + c.name + " »...");
             var pxs = [], seen = {};
-            host("valoInsert", J({ path: c.path, name: c.name, proxies: pxs, atCursor: (c.tags || []).some(isGS), ignore: data.clips.filter(function (x) { return (x.tags || []).some(isGS); }).map(function (x) { return x.path; }), remap: !!(c.remap && rmOn()), inT: (c.remap && rmOn()) ? 0 : (c.remap ? (clipPts(c)[0] || 0) : (c.inT || 0)), outT: c.remap ? null : (c.outT || null), points: placePts(c), endOff: endOff(), curve: (c.remap && rmOn()) ? curCurve() : null })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
+            host("valoInsert", J({ path: c.path, name: c.name, proxies: pxs, atCursor: (c.tags || []).some(isGS), ignore: data.clips.filter(function (x) { return (x.tags || []).some(isGS); }).map(function (x) { return x.path; }), remap: !!(c.remap && rmOn()), inT: (c.remap && rmOn()) ? 0 : (c.remap ? (clipPts(c)[0] || 0) : (c.inT || 0)), outT: c.remap ? null : (c.outT || null), points: placePts(c), endOff: endOff(), curve: (c.remap && rmOn()) ? curveFor(c) : null, cid: c.id })).then(function (r) { inserting = false; showResult(r); refreshUsed(); }, function () { inserting = false; });
         }
 
         var ffP = null;
@@ -2126,17 +2142,21 @@
 
         function vid() { return $("vlVid"); }
         function fmt(t) { return (Math.round(t * 100) / 100).toFixed(2) + " s"; }
+        function curF() { return Math.max(0, Math.floor((vid().currentTime || 0) * fps + 0.02)); }
+        function fT(f) { return Math.round(f / fps * 1000000) / 1000000; }
+        function seekF(f) { var v = vid(); v.currentTime = Math.max(0, Math.min((v.duration || 1e9) - 0.001, (f + 0.5) / fps)); }
+        function seekT(t) { seekF(Math.round((t || 0) * fps)); }
         function syncTime() {
-            var v = vid(), d = v.duration || 0, f = Math.round((v.currentTime || 0) * fps);
+            var v = vid(), d = v.duration || 0, f = curF();
             $("vlTime").textContent = fmt(v.currentTime || 0) + " / " + fmt(d) + "  ·  image " + f;
             if (d) $("vlSeek").value = Math.round((v.currentTime / d) * 1000);
         }
-        function step(n) { var v = vid(); v.pause(); $("vlPlay").textContent = "▶"; v.currentTime = Math.max(0, Math.min(v.duration || 0, (Math.round(v.currentTime * fps) + n) / fps)); syncTime(); }
+        function step(n) { var v = vid(); v.pause(); $("vlPlay").textContent = "▶"; seekF(curF() + n); syncTime(); }
         function drawPts() {
             var box = $("vlPts"); box.innerHTML = "";
             dlgPts.forEach(function (t, i) {
                 var b = document.createElement("button"); b.className = "ed-chip"; b.textContent = (i + 1) + " · " + fmt(t); b.title = "Aller à cette image";
-                b.onclick = function () { var v = vid(); v.pause(); $("vlPlay").textContent = "▶"; v.currentTime = t; syncTime(); };
+                b.onclick = function () { var v = vid(); v.pause(); $("vlPlay").textContent = "▶"; seekT(t); syncTime(); };
                 box.appendChild(b);
             });
             $("vlUndoPt").disabled = !dlgPts.length;
@@ -2499,7 +2519,7 @@
             });
             $("vlRemap").onchange = function () {
                 modeBoxes();
-                if (!this.checked && dlgPts.length) { dlgStart = Math.round(dlgPts[0] * 1000) / 1000; drawStart(); try { var vv = vid(); vv.pause(); vv.currentTime = dlgStart; syncTime(); } catch (eS) {} }
+                if (!this.checked && dlgPts.length) { dlgStart = Math.round(dlgPts[0] * 1000) / 1000; drawStart(); try { var vv = vid(); vv.pause(); seekT(dlgStart); syncTime(); } catch (eS) {} }
                 if (this.checked) requestAnimationFrame(drawGraph);
             };
             var v = vid();
@@ -2524,12 +2544,12 @@
                 else if (e.key === " ") { e.preventDefault(); $("vlPlay").click(); }
             });
             $("vlAddPt").onclick = function () {
-                var t = Math.round((v.currentTime || 0) * 1000) / 1000;
-                if (dlgPts.length && Math.abs(dlgPts[dlgPts.length - 1] - t) < 0.005) { status("Ce point est déjà placé."); return; }
+                v.pause(); var t = fT(curF());
+                if (dlgPts.length && Math.abs(dlgPts[dlgPts.length - 1] - t) < 0.5 / fps) { status("Ce point est déjà placé."); return; }
                 dlgPts.push(t); drawPts(); drawGraph();
             };
-            $("vlSetStart").onclick = function () { dlgStart = Math.round((v.currentTime || 0) * 1000) / 1000; drawStart(); };
-            $("vlStartLbl").onclick = function () { v.pause(); $("vlPlay").textContent = "▶"; v.currentTime = dlgStart; syncTime(); };
+            $("vlSetStart").onclick = function () { v.pause(); dlgStart = fT(curF()); drawStart(); };
+            $("vlStartLbl").onclick = function () { v.pause(); $("vlPlay").textContent = "▶"; seekT(dlgStart); syncTime(); };
             $("vlUndoPt").onclick = function () { dlgPts.pop(); drawPts(); drawGraph(); };
             $("vlCancel").onclick = closeDlg;
             $("vlSave").onclick = saveDlg;
