@@ -62,7 +62,9 @@
             if (/[\[\]\(\)\*♪♫]/.test(w)) continue;
             try { w = w.replace(new RegExp("^[^\\p{L}\\p{N}']+|[^\\p{L}\\p{N}']+$", "gu"), ""); } catch (eU) { w = w.replace(/^[^\wÀ-ÿ']+|[^\wÀ-ÿ']+$/g, ""); }
             if (!w) continue;
-            words.push({ t: dtwStart(txt.substring(sg.end, chunkEnd), sg.from), w: w });
+            var chunk = txt.substring(sg.end, chunkEnd), pm, pr = /"p"\s*:\s*([\d.]+)/g, ps = 0, pn = 0;
+            while ((pm = pr.exec(chunk)) !== null) { ps += parseFloat(pm[1]); pn++; }
+            words.push({ t: dtwStart(chunk, sg.from), w: w, p: pn ? ps / pn : 0.5 });
         }
         return words;
     }
@@ -265,5 +267,21 @@
         return { words: out, matched: matched };
     }
 
-    G.LyricsCore = { VOICE_FILTER: VOICE_FILTER, trim: trim, promptFromLyrics: promptFromLyrics, readWhisperWords: readWhisperWords, readVoiceOnsets: readVoiceOnsets, snapWordsToOnsets: snapWordsToOnsets, alignLyrics: alignLyrics };
+    function mergeWords(lists) {
+        if (lists.length === 1) return lists[0];
+        var all = [], i, j;
+        for (i = 0; i < lists.length; i++) for (j = 0; j < lists[i].length; j++) all.push({ t: lists[i][j].t, w: lists[i][j].w, p: lists[i][j].p, s: i });
+        all.sort(function (a, b) { return a.t - b.t; });
+        var out = [];
+        for (i = 0; i < all.length; i++) {
+            var cur = all[i], k = out.length - 1, clash = -1;
+            for (; k >= 0 && cur.t - out[k].t < 0.18; k--) if (out[k].s !== cur.s) { clash = k; break; }
+            if (clash < 0) { out.push(cur); continue; }
+            if (cur.p > out[clash].p) out[clash] = cur;
+        }
+        out.sort(function (a, b) { return a.t - b.t; });
+        return out.map(function (x) { return { t: x.t, w: x.w, p: x.p }; });
+    }
+
+    G.LyricsCore = { mergeWords: mergeWords, VOICE_FILTER: VOICE_FILTER, trim: trim, promptFromLyrics: promptFromLyrics, readWhisperWords: readWhisperWords, readVoiceOnsets: readVoiceOnsets, snapWordsToOnsets: snapWordsToOnsets, alignLyrics: alignLyrics };
 })(window);
