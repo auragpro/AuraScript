@@ -1,5 +1,5 @@
 {
-  "version": "4.4.1",
+  "version": "4.4.2",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,9 +9,15 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Enlever le time remap à la main dans After Effects garde l'image de la 1re keyframe et la place du clip, pour tous les clips de l'extension (même les anciens)"
+    "Courbe par catégorie : la fenêtre (clic droit sur une catégorie) montre les images des courbes à choisir au lieu d'une liste de noms"
   ],
   "history": [
+    {
+      "v": "4.4.2",
+      "notes": [
+        "Courbe par catégorie : la fenêtre (clic droit sur une catégorie) montre les images des courbes à choisir au lieu d'une liste de noms"
+      ]
+    },
     {
       "v": "4.4.1",
       "notes": [
