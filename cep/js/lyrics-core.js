@@ -60,7 +60,7 @@
             var w = trim(unescapeJsonText(m[3]));
             if (!w) continue;
             if (/[\[\]\(\)\*♪♫]/.test(w)) continue;
-            w = w.replace(/^[^\wÀ-ÿ']+|[^\wÀ-ÿ']+$/g, "");
+            try { w = w.replace(new RegExp("^[^\\p{L}\\p{N}']+|[^\\p{L}\\p{N}']+$", "gu"), ""); } catch (eU) { w = w.replace(/^[^\wÀ-ÿ']+|[^\wÀ-ÿ']+$/g, ""); }
             if (!w) continue;
             words.push({ t: dtwStart(txt.substring(sg.end, chunkEnd), sg.from), w: w });
         }
@@ -169,7 +169,9 @@
     }
 
     function normWord(w) {
-        return stripAccents(String(w)).toLowerCase().replace(/[^a-z0-9]/g, "");
+        var s = String(w).toLowerCase();
+        try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); return s.replace(new RegExp("[^\\p{L}\\p{N}]", "gu"), ""); } catch (e) {}
+        return stripAccents(s).replace(/[^a-z0-9]/g, "");
     }
 
     function levenshtein(a, b) {
