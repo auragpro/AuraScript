@@ -1,5 +1,5 @@
 {
-  "version": "4.3.9",
+  "version": "4.4.0",
   "files": [
     "index.html",
     "css/style.css",
@@ -9,12 +9,15 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "Courbe par catégorie : clic droit sur une catégorie pour lui choisir sa courbe (un 〜 s'affiche à côté)",
-    "Avec un clip sélectionné, le nouveau clip va sur le marqueur libre juste après la fin de ce clip",
-    "« Utilisé » s'affiche seulement sur le clip que tu as vraiment posé (plus sur tous les clips de la même vidéo)",
-    "Images exactes dans l'éditeur : plus de décalage d'une frame sur les points et le début"
+    "Plus d'image noire sur la 1re frame du time remap : les clips à cadence irrégulière (Medal, 120,006 i/s…) sont calés automatiquement sur une cadence ronde (120, 60…)"
   ],
   "history": [
+    {
+      "v": "4.4.0",
+      "notes": [
+        "Plus d'image noire sur la 1re frame du time remap : les clips à cadence irrégulière (Medal, 120,006 i/s…) sont calés automatiquement sur une cadence ronde (120, 60…)"
+      ]
+    },
     {
       "v": "4.3.9",
       "notes": [
