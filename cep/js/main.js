@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.4.8";
+    var VERSION = "4.4.9";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1466,6 +1466,18 @@
             });
         }
 
+        // Décode le passage en stéréo 16 kHz (pour analyser la voix nous-mêmes, sans rien télécharger)
+        function decodeStereo(audio, job, a0, dur) {
+            var ff = ffmpegExe(), raw = path.join(job, "stereo.raw");
+            if (!ff) return Promise.resolve(null);
+            return run(ff, ["-hide_banner", "-loglevel", "error", "-y", "-ss", String(a0), "-t", String(dur), "-i", audio, "-ac", "2", "-ar", "16000", "-f", "s16le", raw], { cwd: job }).then(function (r) {
+                if (r.code !== 0 || !exists(raw)) return null;
+                var b = fs.readFileSync(raw);
+                if (b.length < 6400) return null;
+                return new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~1)));
+            }, function () { return null; });
+        }
+
         function analyse(info, hint) {
             var dir = whDir(), job = path.join(dir, "job");
             rmrf(job);
@@ -1477,74 +1489,69 @@
             var a0 = Math.max(0, info.srcIn - 3), dur = info.srcOut + 1 - a0;
             var threads = Math.max(2, Math.min(8, Math.floor((os.cpus() || []).length / 2) || 4));
             MODEL = MODELS[qual()];
-            var lg = lang(), src = audio, ffx = ffmpegExe();
-            var prep = (MODEL.pre && ffx) ? (status("Isolation de la voix..."), run(ffx, ["-hide_banner", "-loglevel", "error", "-y", "-i", audio, "-af",
-                "aformat=channel_layouts=stereo,dialoguenhance=original=0.15:enhance=2,pan=mono|c0=FC,highpass=f=80,lowpass=f=8000,dynaudnorm=f=150:g=15,aresample=16000",
-                "-ac", "1", "-c:a", "pcm_s16le", path.join(job, "voice.wav")], { cwd: job }).then(function (r) { if (r.code === 0 && exists(path.join(job, "voice.wav"))) src = path.join(job, "voice.wav"); })) : Promise.resolve();
-            prep.then(function () {
-            if (!running || running.cancelled) return;
-            var langs = lg.split("+"), outs = [], li = 0;
-            var t0 = Date.now(), pct = 0;
-            var tick = setInterval(function () {
-                status("Analyse de la musique en cours" + (langs.length > 1 ? " (" + Math.min(li + 1, langs.length) + "/" + langs.length + ")" : "") + "... " + Math.round((Date.now() - t0) / 1000) + " s" + (pct > 0 && pct < 100 ? " (" + pct + " %)" : "") + " — After Effects reste utilisable");
-            }, 500);
-            var exe = whisperExe(), lastErr = "";
-            function pass() {
-                if (!running || running.cancelled) return Promise.resolve(false);
-                if (li >= langs.length) return Promise.resolve(true);
-                var l = langs[li], of = path.join(job, "out_" + l);
-                var args = ["-m", path.join(dir, MODEL.name), "-f", src, "-l", l, "-t", String(threads),
-                    "-ml", "1", "-sow", "-ojf", "-pp", "-sns", "-dtw", MODEL.dtw, "-nfa", "-of", of].concat(MODEL.args);
-                if (a0 > 0) args.push("-ot", String(Math.round(a0 * 1000)));
-                args.push("-d", String(Math.round(dur * 1000)));
-                var prompt = L.promptFromLyrics(hint) || LANGS[l];
-                if (prompt) args.push("--prompt", prompt);
-                pct = 0;
-                return run(exe, args, { cwd: path.dirname(exe) }, function (s) {
-                    var m, re = /progress\s*=\s*(\d+)\s*%/g;
-                    while ((m = re.exec(s)) !== null) pct = parseInt(m[1], 10);
-                }).then(function (r) {
-                    if (exists(of + ".json")) outs.push(of + ".json"); else lastErr = String(r.err || "");
-                    li++;
-                    return pass();
-                });
-            }
-            pass().then(function (go) {
-                if (!go || !running || running.cancelled) { clearInterval(tick); return null; }
-                if (!outs.length) {
-                    clearInterval(tick); stop();
-                    modal("L'analyse a échoué.\n\n" + lastErr.slice(-400), { cancel: false });
-                    return null;
+            var lg = lang(), src = audio, cut = false, ons = [];
+            status("Isolation de la voix...");
+            decodeStereo(audio, job, a0, dur).then(function (pcm) {
+                if (!running || running.cancelled) return;
+                if (pcm) {
+                    try {
+                        ons = L.voiceOnsets(pcm, 16000, a0);
+                        fs.writeFileSync(path.join(job, "onsets.json"), JSON.stringify(ons));
+                        fs.writeFileSync(path.join(job, "voice.wav"), L.wavBytes(L.isolateVoice(pcm, 16000), 16000));
+                        src = path.join(job, "voice.wav"); cut = true;
+                    } catch (eV) { ons = []; }
                 }
-                var ff = ffmpegExe();
-                if (!ff) return true;
-                return run(ff, ["-hide_banner", "-loglevel", "error", "-y", "-ss", String(a0), "-t", String(dur), "-i", audio, "-af", L.VOICE_FILTER, "-f", "null", "-"], { cwd: job }).then(function () { return true; });
-            }).then(function (r) {
-                clearInterval(tick);
-                if (!r || !running || running.cancelled) return;
-                finish(info, hint, job, a0, outs);
-            });
+                var langs = lg.split("+"), outs = [], li = 0;
+                var t0 = Date.now(), pct = 0;
+                var tick = setInterval(function () {
+                    status("Analyse de la musique en cours" + (langs.length > 1 ? " (" + Math.min(li + 1, langs.length) + "/" + langs.length + ")" : "") + "... " + Math.round((Date.now() - t0) / 1000) + " s" + (pct > 0 && pct < 100 ? " (" + pct + " %)" : "") + " — After Effects reste utilisable");
+                }, 500);
+                var exe = whisperExe(), lastErr = "";
+                function rel(p) { var r = path.relative(job, p); return (r && r.indexOf("..") !== 0 && !path.isAbsolute(r)) ? r : p; }
+                function pass() {
+                    if (!running || running.cancelled) return Promise.resolve(false);
+                    if (li >= langs.length) return Promise.resolve(true);
+                    var l = langs[li], of = "out_" + l;
+                    // arguments dans un fichier UTF-8 : les paroles passent en entier (coréen, accents...)
+                    var args = ["-m", path.join("..", MODEL.name), "-f", rel(src), "-l", l, "-t", String(threads),
+                        "-ml", "1", "-sow", "-ojf", "-pp", "-sns", "-dtw", MODEL.dtw, "-nfa", "-of", of].concat(MODEL.args);
+                    if (!cut) { if (a0 > 0) args.push("-ot", String(Math.round(a0 * 1000))); args.push("-d", String(Math.round(dur * 1000))); }
+                    var prompt = L.promptFromLyrics(hint) || LANGS[l];
+                    if (prompt) args.push("--prompt", prompt);
+                    fs.writeFileSync(path.join(job, "args_" + l + ".txt"), args.join("\n"), "utf8");
+                    pct = 0;
+                    return run(exe, ["@args_" + l + ".txt"], { cwd: job }, function (s) {
+                        var m, re = /progress\s*=\s*(\d+)\s*%/g;
+                        while ((m = re.exec(s)) !== null) pct = parseInt(m[1], 10);
+                    }).then(function (r) {
+                        var oj = path.join(job, of + ".json");
+                        if (exists(oj)) outs.push(oj); else lastErr = String(r.err || "");
+                        li++;
+                        return pass();
+                    });
+                }
+                pass().then(function (go) {
+                    clearInterval(tick);
+                    if (!go || !running || running.cancelled) return;
+                    if (!outs.length) { stop(); modal("L'analyse a échoué.\n\n" + lastErr.slice(-400), { cancel: false }); return; }
+                    finish(info, hint, outs, ons, cut ? a0 : 0);
+                });
             });
         }
 
-        function finish(info, hint, job, a0, outs) {
-            var heard = L.mergeWords(outs.map(function (f) { return L.readWhisperWords(fs.readFileSync(f, "utf8")); }));
+        function finish(info, hint, outs, ons, off) {
+            var passes = outs.map(function (f) { return L.readWhisperWords(fs.readFileSync(f, "utf8"), off); });
+            var heard = L.mergeWords(passes);
             var userWords = String(hint || "").split(/\s+/).map(L.trim).filter(Boolean);
             var words, aligned = false, matched = 0;
             if (userWords.length) {
-                var al = L.alignLyrics(userWords, heard, info.srcIn, info.srcOut);
-                if (!al.words) { stop(); modal("L'IA n'a reconnu aucun de tes mots dans la partie gardée de la musique.\n\nVérifie que les paroles collées correspondent bien à ce passage (même langue, même ordre).", { cancel: false }); return; }
+                var al = L.alignWords(userWords, passes, ons, info.srcIn, info.srcOut);
                 words = al.words; aligned = true; matched = al.matched;
             } else {
-                words = heard.filter(function (w) { return w.t >= info.srcIn - 0.05 && w.t < info.srcOut; });
-                if (!words.length) { stop(); modal("Aucune parole reconnue dans la partie gardée de la musique.\n\nAstuce : colle les paroles dans la zone Lyrics, l'IA s'en servira pour caler chaque mot.", { cancel: false }); return; }
+                var hw = heard.filter(function (w) { return w.t >= info.srcIn - 0.05 && w.t < info.srcOut; });
+                if (!hw.length) { stop(); modal("Aucune parole reconnue dans la partie gardée de la musique.\n\nAstuce : colle les paroles dans la zone Lyrics, l'IA s'en servira pour caler chaque mot.", { cancel: false }); return; }
+                words = L.alignWords(hw.map(function (w) { return w.w; }), hw, ons, info.srcIn, info.srcOut).words;
             }
-            var snapped = 0;
-            try {
-                var envFile = path.join(job, "env.txt");
-                if (exists(envFile)) snapped = L.snapWordsToOnsets(words, L.readVoiceOnsets(fs.readFileSync(envFile, "utf8"), a0));
-            } catch (e) {}
-            if (aligned) words.forEach(function (w) { w.t = clamp(w.t, info.srcIn, info.srcOut - 0.04); });
             var plain = words.map(function (w) { return { t: w.t, w: w.w }; });
 
             var ask = info.markers > 0 ? modal("La musique a déjà " + info.markers + " marqueur(s).\nLes remplacer par les mots détectés ?") : Promise.resolve(false);
@@ -1552,10 +1559,9 @@
                 host("placeMarkers", info.compId, info.layerIndex, J(plain), !!replace).then(function (r) {
                     if (!r.ok) { stop(); showResult(r); return; }
                     if (!aligned) { lyricsBox.value = plain.map(function (w) { return w.w; }).join(" "); try { localStorage.setItem("aura.lyrics", lyricsBox.value); } catch (e) {} }
-                    var sig = snapped ? " " + snapped + " calé(s) sur le signal audio." : "";
                     stop(aligned
-                        ? r.data + " marqueur(s) posé(s) avec tes paroles (" + matched + " mot(s) reconnus)." + sig + " Clique sur « Créer les paroles »."
-                        : r.data + " mot(s) détecté(s) et marqués." + sig + " Corrige les mots si besoin puis clique sur « Créer les paroles ».");
+                        ? r.data + " marqueur(s) posé(s) : " + matched + "/" + userWords.length + " mot(s) entendus par l'IA, tous calés sur la voix. Clique sur « Créer les paroles »."
+                        : r.data + " mot(s) détecté(s) et calés sur la voix. Corrige les mots si besoin puis clique sur « Créer les paroles ».");
                 });
             });
         }
