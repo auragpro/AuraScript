@@ -1,5 +1,5 @@
 {
-  "version": "4.4.9",
+  "version": "4.5.0",
   "beta": [
     "AURA-NYCP-RQ2E-52SK"
   ],
@@ -12,11 +12,19 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "[ESSAI] Paroles : l'IA reçoit maintenant tes paroles en entier. Avant, le coréen et les accents étaient effacés sans prévenir, ce qui poussait tous les mots anglais vers le début",
-    "[ESSAI] La voix est isolée du reste de la musique avant l'analyse, puis chaque mot est posé sur le vrai début de la note chantée",
-    "[ESSAI] En Coréen + Anglais, l'IA se base sur la langue qui a reconnu le plus de tes mots au lieu de tout mélanger"
+    "[ESSAI] Nouveau bouton « Caler avec les paroles officielles » : tape le titre et l'artiste, l'extension trouve les paroles synchronisées et le morceau complet, retrouve ton extrait dedans (même accéléré ou ralenti) et pose un marqueur par mot",
+    "[ESSAI] Bouton « … » : donne toi-même le morceau complet (MP3 ou vidéo entière) au lieu de le chercher sur YouTube",
+    "[ESSAI] Si tu colles tes paroles, ce sont tes mots qui s'affichent, et l'extension te prévient s'ils ne correspondent pas au passage"
   ],
   "history": [
+    {
+      "v": "4.5.0",
+      "notes": [
+        "[ESSAI] Nouveau bouton « Caler avec les paroles officielles » : tape le titre et l'artiste, l'extension trouve les paroles synchronisées et le morceau complet, retrouve ton extrait dedans (même accéléré ou ralenti) et pose un marqueur par mot",
+        "[ESSAI] Bouton « … » : donne toi-même le morceau complet (MP3 ou vidéo entière) au lieu de le chercher sur YouTube",
+        "[ESSAI] Si tu colles tes paroles, ce sont tes mots qui s'affichent, et l'extension te prévient s'ils ne correspondent pas au passage"
+      ]
+    },
     {
       "v": "4.4.9",
       "notes": [
