@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.4.9";
+    var VERSION = "4.5.0";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1566,10 +1566,152 @@
             });
         }
 
-        return { start: start };
+        // ---------- paroles officielles synchronisées ----------
+        var fullFile = null;
+        function slug(t) { return String(t).toLowerCase().replace(/[^a-z0-9ㄱ-힣]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "song"; }
+        function decodeMono(file, a0, dur, out) {
+            var ff = ffmpegExe(), args = ["-hide_banner", "-loglevel", "error", "-y"];
+            if (a0 !== null) args.push("-ss", String(a0), "-t", String(dur));
+            args.push("-i", file, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", out);
+            return run(ff, args, { cwd: path.dirname(out) }).then(function (r) {
+                if (r.code !== 0 || !exists(out)) return null;
+                var b = fs.readFileSync(out);
+                return new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~1)));
+            });
+        }
+        function lrcSearch(q) {
+            return nodeGet("https://lrclib.net/api/search?q=" + encodeURIComponent(q), 0, { "User-Agent": "AuraScript (github.com/auragpro/AuraScript)" })
+                .then(function (t) { var a = JSON.parse(t); return (a instanceof Array ? a : []).filter(function (x) { return x && x.syncedLyrics; }); }, function () { return []; });
+        }
+        function ytdlpExe() {
+            var d = path.join(process.env.APPDATA || os.homedir(), "AuraScript", "tools"), exe = path.join(d, "yt-dlp.exe");
+            fs.mkdirSync(d, { recursive: true });
+            try { if (fs.statSync(exe).size > 1000000) return Promise.resolve(exe); } catch (e) {}
+            status("Téléchargement de l'outil yt-dlp (une seule fois)...");
+            return run("curl.exe", ["-s", "-L", "--fail", "-o", exe + ".part", "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"], { cwd: d }).then(function (r) {
+                if (r.code !== 0) return null;
+                fs.renameSync(exe + ".part", exe);
+                return exe;
+            });
+        }
+        function fetchSong(q, dur, dir) {
+            var name = slug(q) + (dur ? "_" + Math.round(dur) : "");
+            var have = fs.readdirSync(dir).filter(function (n) { return n.indexOf(name + ".") === 0 && !/\.part$/.test(n); })[0];
+            if (have) return Promise.resolve(path.join(dir, have));
+            return ytdlpExe().then(function (exe) {
+                if (!exe) return null;
+                status("Recherche du morceau complet sur YouTube...");
+                var args = ["--no-playlist", "--no-part", "-f", "ba/b", "--max-downloads", "1", "-o", path.join(dir, name + ".%(ext)s")];
+                if (dur) args.push("--match-filters", "duration>=" + Math.floor(dur - 3) + " & duration<=" + Math.ceil(dur + 3));
+                args.push((dur ? "ytsearch8:" : "ytsearch1:") + q + " audio");
+                return run(exe, args, { cwd: dir }).then(function () {
+                    var f = fs.readdirSync(dir).filter(function (n) { return n.indexOf(name + ".") === 0 && !/\.part$/.test(n); })[0];
+                    return f ? path.join(dir, f) : null;
+                });
+            });
+        }
+        function pickFull() {
+            var r = null;
+            try { r = window.cep.fs.showOpenDialogEx(false, false, "Choisis le morceau complet (MP3 ou vidéo)", null, ["mp3", "wav", "m4a", "flac", "ogg", "aac", "mp4", "mov", "mkv", "webm"]); } catch (e) {}
+            var f = r && r.data && r.data[0];
+            if (!f) return;
+            fullFile = f;
+            var lb = $("syncFileName"); if (lb) lb.textContent = "Morceau complet : " + path.basename(f);
+        }
+        function sync() {
+            if (running) return;
+            if (!fs || !cp) { modal("Cette fonction a besoin de Node.js, qui n'est pas disponible dans ce panneau.", { cancel: false }); return; }
+            if (process.platform !== "win32") { modal("Cette fonction marche pour l'instant sur Windows.", { cancel: false }); return; }
+            var hint = lyricsBox.value;
+            host("audioLayer").then(function (r) {
+                if (!r.ok) { showResult(r); return; }
+                var info = r.data;
+                var q = L.trim(($("songTitle") || {}).value || "") || info.fileName.replace(/\.[^.]+$/, "").replace(/[_\-]+/g, " ");
+                running = { procs: [], cancelled: false };
+                $("btnSync").textContent = "Annuler";
+                var dir = path.join(whDir(), "songs"), job = path.join(whDir(), "sync");
+                fs.mkdirSync(dir, { recursive: true }); rmrf(job); fs.mkdirSync(job, { recursive: true });
+                function end(msg, pop) { running = null; $("btnSync").textContent = "Caler avec les paroles officielles"; status(pop ? "" : (msg || "")); if (pop) modal(msg, { cancel: false }); }
+                var cands = [], full = null, fullDur = 0, clipPcm = null, ff;
+                (window.__getFF ? window.__getFF() : Promise.resolve()).then(function () {
+                    ff = ffmpegExe();
+                    if (!ff) throw new Error("L'outil d'analyse du son (ffmpeg) n'a pas pu être installé. Vérifie ta connexion internet.");
+                    status("Recherche des paroles synchronisées de « " + q + " »...");
+                    return lrcSearch(q);
+                }).then(function (c) {
+                    cands = c;
+                    if (!cands.length) throw new Error("Pas de paroles synchronisées trouvées pour « " + q + " ».\n\nVérifie le titre (ex : Bloody Paradise ENHYPEN), ou utilise « Détecter les paroles ».");
+                    if (fullFile) return fullFile;
+                    var d0 = cands[0].duration || 0;
+                    return fetchSong((cands[0].trackName || q) + " " + (cands[0].artistName || ""), d0, dir).then(function (f) {
+                        if (!f && d0) return fetchSong((cands[0].trackName || q) + " " + (cands[0].artistName || ""), 0, dir);
+                        return f;
+                    });
+                }).then(function (f) {
+                    if (!running || running.cancelled) return null;
+                    if (!f) throw new Error("Impossible de récupérer le morceau complet.\n\nDonne-le toi-même avec le bouton « … » (MP3 ou vidéo entière).");
+                    full = f;
+                    status("Analyse du morceau complet...");
+                    return decodeMono(full, null, 0, path.join(job, "full.raw"));
+                }).then(function (fp) {
+                    if (!running || running.cancelled) return null;
+                    if (!fp) throw new Error("Impossible de lire le morceau complet : " + path.basename(full));
+                    fullDur = fp.length / 8000;
+                    return decodeMono(info.path, info.srcIn, info.srcOut - info.srcIn, path.join(job, "clip.raw")).then(function (cpcm) { clipPcm = cpcm; return fp; });
+                }).then(function (fp) {
+                    if (!fp || !running || running.cancelled) return null;
+                    if (!clipPcm) throw new Error("Impossible de lire le son de ton calque.");
+                    status("Recherche de ton extrait dans le morceau (vitesse comprise)...");
+                    return new Promise(function (res) { setTimeout(function () { res(L.findClip(L.rhythmPrint(clipPcm, 8000), L.rhythmPrint(fp, 8000))); }, 50); });
+                }).then(function (m) {
+                    if (!running || running.cancelled) return null;
+                    if (!m || m.ratio < 1.2 || m.score < 0.15) throw new Error("Ton son ne correspond pas au morceau complet trouvé (" + path.basename(full) + ").\n\nVérifie que c'est bien la même chanson, ou donne toi-même le morceau complet avec le bouton « … ».");
+                    var best = cands[0], bd = 1e9;
+                    cands.forEach(function (c) { var d = Math.abs((c.duration || 0) - fullDur); if (d < bd) { bd = d; best = c; } });
+                    var lines = L.parseLRC(best.syncedLyrics);
+                    var map = function (t) { return info.srcIn + (t - m.off) / m.s; };
+                    var lw = L.lrcWords(lines, map, info.srcIn, info.srcOut);
+                    if (!lw.length) throw new Error("Aucune parole de « " + best.trackName + " » ne tombe dans ton extrait (il est peut-être instrumental).");
+                    var userWords = String(hint || "").split(/\s+/).map(L.trim).filter(Boolean);
+                    var a0 = Math.max(0, info.srcIn - 1);
+                    return decodeStereo(info.path, job, a0, info.srcOut + 0.5 - a0).then(function (pcm) {
+                        var ons = pcm ? L.voiceOnsets(pcm, 16000, a0) : [];
+                        var use = userWords, ask = Promise.resolve(true);
+                        if (userWords.length) {
+                            var al0 = L.alignWords(userWords, [lw], ons, info.srcIn, info.srcOut);
+                            if (al0.matched < Math.max(2, userWords.length * 0.35)) ask = modal("Tes paroles ne ressemblent pas à celles trouvées pour ce passage (" + al0.matched + "/" + userWords.length + " mots en commun).\n\nTrouvées : « " + lw.map(function (w) { return w.w; }).join(" ").slice(0, 200) + " »\n\nUtiliser les paroles trouvées ?").then(function (yes) { if (yes) use = []; return yes; });
+                        }
+                        return ask.then(function (go) {
+                            if (!go) { end("Annulé."); return null; }
+                            var words = use.length ? L.alignWords(use, [lw], ons, info.srcIn, info.srcOut).words : L.alignWords(lw.map(function (w) { return w.w; }), [lw], ons, info.srcIn, info.srcOut).words;
+                            var plain = words.map(function (w) { return { t: w.t, w: w.w }; });
+                            var rep = info.markers > 0 ? modal("La musique a déjà " + info.markers + " marqueur(s).\nLes remplacer par les mots ?") : Promise.resolve(false);
+                            return rep.then(function (replace) {
+                                return host("placeMarkers", info.compId, info.layerIndex, J(plain), !!replace).then(function (r2) {
+                                    if (!r2.ok) { end(""); showResult(r2); return; }
+                                    if (!use.length) { lyricsBox.value = plain.map(function (w) { return w.w; }).join(" "); try { localStorage.setItem("aura.lyrics", lyricsBox.value); } catch (e) {} }
+                                    var mm = Math.floor(m.off / 60), ss = Math.floor(m.off % 60);
+                                    end(r2.data + " marqueur(s) posé(s) d'après les paroles officielles de « " + best.trackName + " » (extrait trouvé à " + mm + ":" + (ss < 10 ? "0" : "") + ss + (Math.abs(m.s - 1) > 0.004 ? ", vitesse x" + m.s.toFixed(2) : "") + "). Clique sur « Créer les paroles ».");
+                                });
+                            });
+                        });
+                    });
+                }).catch(function (e) {
+                    var msg = String((e && e.message) || e || "");
+                    if (running && running.cancelled) { end("Annulé."); return; }
+                    end(msg || "Erreur.", !!msg);
+                });
+            });
+        }
+        function syncClick() { if (running) { stop("Annulé."); $("btnSync").textContent = "Caler avec les paroles officielles"; return; } sync(); }
+
+        return { start: start, sync: syncClick, pickFull: pickFull };
     })();
 
     $("btnDetect").onclick = function () { Detect.start(); };
+    if ($("btnSync")) $("btnSync").onclick = function () { Detect.sync(); };
+    if ($("btnSyncFile")) $("btnSyncFile").onclick = function () { Detect.pickFull(); };
+    if ($("songTitle")) { try { $("songTitle").value = localStorage.getItem("aura.songTitle") || ""; } catch (e) {} $("songTitle").oninput = function () { try { localStorage.setItem("aura.songTitle", $("songTitle").value); } catch (e) {} }; }
     ["detQual", "detLang"].forEach(function (id) {
         var el = $(id); if (!el) return;
         try { var sv = localStorage.getItem("aura." + id); if (sv) el.value = sv; } catch (e) {}
