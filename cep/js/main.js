@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.5.0";
+    var VERSION = "4.5.1";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1665,7 +1665,7 @@
                     return new Promise(function (res) { setTimeout(function () { res(L.findClip(L.rhythmPrint(clipPcm, 8000), L.rhythmPrint(fp, 8000))); }, 50); });
                 }).then(function (m) {
                     if (!running || running.cancelled) return null;
-                    if (!m || m.ratio < 1.2 || m.score < 0.15) throw new Error("Ton son ne correspond pas au morceau complet trouvé (" + path.basename(full) + ").\n\nVérifie que c'est bien la même chanson, ou donne toi-même le morceau complet avec le bouton « … ».");
+                    if (!m || m.ratio < 1.08 || m.score < 0.6) throw new Error("Ton son ne correspond pas au morceau complet trouvé (" + path.basename(full) + ").\n\nVérifie que c'est bien la même chanson, ou donne toi-même le morceau complet avec le bouton « … ».");
                     var best = cands[0], bd = 1e9;
                     cands.forEach(function (c) { var d = Math.abs((c.duration || 0) - fullDur); if (d < bd) { bd = d; best = c; } });
                     var lines = L.parseLRC(best.syncedLyrics);
