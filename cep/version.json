@@ -1,5 +1,5 @@
 {
-  "version": "4.5.0",
+  "version": "4.5.1",
   "beta": [
     "AURA-NYCP-RQ2E-52SK"
   ],
@@ -12,11 +12,15 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "[ESSAI] Nouveau bouton « Caler avec les paroles officielles » : tape le titre et l'artiste, l'extension trouve les paroles synchronisées et le morceau complet, retrouve ton extrait dedans (même accéléré ou ralenti) et pose un marqueur par mot",
-    "[ESSAI] Bouton « … » : donne toi-même le morceau complet (MP3 ou vidéo entière) au lieu de le chercher sur YouTube",
-    "[ESSAI] Si tu colles tes paroles, ce sont tes mots qui s'affichent, et l'extension te prévient s'ils ne correspondent pas au passage"
+    "[ESSAI] Paroles officielles : ton extrait est maintenant bien retrouvé dans le morceau, même s'il ne dure que quelques secondes (avant, l'extension pouvait se tromper d'endroit et proposer les mauvaises paroles)"
   ],
   "history": [
+    {
+      "v": "4.5.1",
+      "notes": [
+        "[ESSAI] Paroles officielles : ton extrait est maintenant bien retrouvé dans le morceau, même s'il ne dure que quelques secondes (avant, l'extension pouvait se tromper d'endroit et proposer les mauvaises paroles)"
+      ]
+    },
     {
       "v": "4.5.0",
       "notes": [
