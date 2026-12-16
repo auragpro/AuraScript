@@ -286,11 +286,11 @@
     }
 
     function textAnchors(U, heard, t0, t1) {
-        var n = U.length, i, j, Hd = [], anc = [], score = 0;
-        for (j = 0; j < heard.length; j++) if (heard[j].t >= t0 - 1 && heard[j].t <= t1 + 1) Hd.push({ n: normWord(heard[j].w), t: heard[j].t });
+        var n = U.length, i, j, Hd = [], anc = [], fix = [], score = 0;
+        for (j = 0; j < heard.length; j++) if (heard[j].t >= t0 - 1 && heard[j].t <= t1 + 1) Hd.push({ n: normWord(heard[j].w), t: heard[j].t, f: !!heard[j].fix });
         var m = Hd.length;
-        for (i = 0; i < n; i++) anc.push(null);
-        if (!m) return { anc: anc, score: 0 };
+        for (i = 0; i < n; i++) { anc.push(null); fix.push(false); }
+        if (!m) return { anc: anc, fix: fix, score: 0 };
         var dp = [], bt = [];
         for (i = 0; i <= n; i++) { dp.push(new Float64Array(m + 1)); bt.push(new Uint8Array(m + 1)); }
         for (i = 1; i <= n; i++) {
@@ -305,11 +305,125 @@
         score = dp[n][m];
         i = n; j = m;
         while (i > 0 && j > 0) {
-            if (bt[i][j] === 3) { anc[i - 1] = Hd[j - 1].t; i--; j--; }
+            if (bt[i][j] === 3) { anc[i - 1] = Hd[j - 1].t; fix[i - 1] = Hd[j - 1].f; i--; j--; }
             else if (bt[i][j] === 1) i--;
             else j--;
         }
-        return { anc: anc, score: score };
+        return { anc: anc, fix: fix, score: score };
+    }
+
+    // ---------- paroles officielles synchronisées (LRC) ----------
+    function lrcTime(m, s2, cs) { return parseInt(m, 10) * 60 + parseFloat(s2 + "." + (cs || "0")); }
+    function parseLRC(text) {
+        var lines = [], rows = String(text || "").split(/\r?\n/), i, m;
+        for (i = 0; i < rows.length; i++) {
+            var row = rows[i], times = [], re = /\[(\d+):(\d+)(?:[.:](\d+))?\]/g;
+            while ((m = re.exec(row)) !== null) times.push(lrcTime(m[1], m[2], m[3]));
+            if (!times.length) continue;
+            var body = row.replace(/\[[^\]]*\]/g, "");
+            var words = [], wr = /<(\d+):(\d+)(?:[.:](\d+))?>\s*([^<]*)/g, any = false;
+            while ((m = wr.exec(body)) !== null) {
+                any = true;
+                var tw = lrcTime(m[1], m[2], m[3]);
+                trim(m[4]).split(/\s+/).filter(Boolean).forEach(function (w, k) { words.push({ t: k ? null : tw, w: w }); });
+            }
+            var txt = trim(body.replace(/<[^>]*>/g, ""));
+            if (!any) words = txt.split(/\s+/).filter(Boolean).map(function (w) { return { t: null, w: w }; });
+            for (var k2 = 0; k2 < times.length; k2++) lines.push({ t: times[k2], text: txt, words: words });
+        }
+        lines.sort(function (a, b) { return a.t - b.t; });
+        return lines;
+    }
+
+    // Empreinte rythmique d'un son mono (8 kHz) : montée d'énergie dans 4 bandes, toutes les 10 ms
+    function rhythmPrint(mono, sr) {
+        var N = 256, hop = Math.round(sr / 100), fft = makeFFT(N), w = hann(N), re = new Float64Array(N), im = new Float64Array(N);
+        var edges = [60, 250, 800, 2000, 3900], nb = 4, nf = Math.max(0, Math.floor((mono.length - N) / hop) + 1);
+        var out = [], prev = null, b, f, i, k;
+        for (b = 0; b < nb; b++) out.push(new Float64Array(nf));
+        for (f = 0; f < nf; f++) {
+            for (i = 0; i < N; i++) { re[i] = mono[f * hop + i] * w[i]; im[i] = 0; }
+            fft(re, im);
+            var e = [];
+            for (b = 0; b < nb; b++) {
+                var lo = Math.max(1, Math.floor(edges[b] * N / sr)), hi = Math.min(N / 2, Math.floor(edges[b + 1] * N / sr)), sum = 0;
+                for (k = lo; k < hi; k++) sum += re[k] * re[k] + im[k] * im[k];
+                e.push(Math.log(1 + sum / 1e4));
+            }
+            if (prev) for (b = 0; b < nb; b++) out[b][f] = Math.max(0, e[b] - prev[b]);
+            prev = e;
+        }
+        for (b = 0; b < nb; b++) {
+            var a = out[b], mu = 0, sd = 0;
+            for (f = 0; f < nf; f++) mu += a[f];
+            mu /= Math.max(1, nf);
+            for (f = 0; f < nf; f++) { a[f] -= mu; sd += a[f] * a[f]; }
+            sd = Math.sqrt(sd / Math.max(1, nf)) || 1;
+            for (f = 0; f < nf; f++) a[f] /= sd;
+        }
+        return out;
+    }
+
+    // Où se trouve l'extrait dans le morceau complet, et à quelle vitesse ?  orig = off + speed * tExtrait
+    function findClip(clipP, fullP, onProgress) {
+        var nb = clipP.length, Lc = clipP[0].length, Lf = fullP[0].length, b, i;
+        if (Lc < 300 || Lf < Lc * 0.6) return null;
+        var maxL = Math.ceil(Lc * 1.5) + 2, N = 1;
+        while (N < Lf + maxL) N <<= 1;
+        var fft = makeFFT(N), FR = [], FI = [];
+        for (b = 0; b < nb; b++) {
+            var r = new Float64Array(N), m = new Float64Array(N);
+            r.set(fullP[b]); fft(r, m); FR.push(r); FI.push(m);
+        }
+        function tryS(sp) {
+            var L = Math.floor((Lc - 1) * sp), accR = new Float64Array(N), accI = new Float64Array(N), nrm = 0, k;
+            for (b = 0; b < nb; b++) {
+                var r = new Float64Array(N), m = new Float64Array(N), c = clipP[b];
+                for (i = 0; i < L; i++) { var x = i / sp, x0 = Math.floor(x), fr = x - x0; var v = c[x0] * (1 - fr) + (x0 + 1 < Lc ? c[x0 + 1] : 0) * fr; r[i] = v; nrm += v * v; }
+                fft(r, m);
+                // corrélation = conj(clip) x full
+                for (k = 0; k < N; k++) { accR[k] += r[k] * FR[b][k] + m[k] * FI[b][k]; accI[k] += r[k] * FI[b][k] - m[k] * FR[b][k]; }
+            }
+            for (k = 0; k < N; k++) accI[k] = -accI[k];
+            fft(accR, accI);
+            var norm = Math.sqrt(nrm * L) * N + 1e-9, best = -1e9, bo = 0, o;
+            var lim = Math.max(1, Lf - Math.floor(L * 0.6));
+            for (o = 0; o < lim; o++) { var sc = accR[o] / norm; if (sc > best) { best = sc; bo = o; } }
+            var sec = -1e9;
+            for (o = 0; o < lim; o++) if (Math.abs(o - bo) > 150) { var s2 = accR[o] / norm; if (s2 > sec) sec = s2; }
+            var y0 = bo > 0 ? accR[bo - 1] : accR[bo], y1 = accR[bo], y2 = bo + 1 < lim ? accR[bo + 1] : accR[bo], dd = y0 - 2 * y1 + y2;
+            var frac = dd < 0 ? 0.5 * (y0 - y2) / dd : 0;
+            return { s: sp, off: (bo + frac) / 100, score: best, ratio: best / Math.max(1e-6, sec) };
+        }
+        var bestR = null, sp;
+        for (sp = 0.7; sp <= 1.5001; sp += 0.01) {
+            var r1 = tryS(Math.round(sp * 1000) / 1000);
+            if (!bestR || r1.score > bestR.score) bestR = r1;
+            if (onProgress) onProgress((sp - 0.7) / 0.8);
+        }
+        var c0 = bestR.s;
+        for (sp = c0 - 0.01; sp <= c0 + 0.0101; sp += 0.002) { var r2 = tryS(Math.round(sp * 1000) / 1000); if (r2.score > bestR.score) bestR = r2; }
+        return bestR;
+    }
+
+    // Mots des paroles officielles qui tombent dans l'extrait, avec leur heure estimée (en temps du calque)
+    function lrcWords(lines, map, t0, t1) {
+        var out = [], i, k;
+        for (i = 0; i < lines.length; i++) {
+            var L = lines[i], st = map(L.t);
+            var nx = (i + 1 < lines.length) ? map(lines[i + 1].t) : st + 6;
+            if (nx < t0 - 0.2 || st > t1 - 0.05 || !L.words.length) continue;
+            var syl = L.words.map(function (w) { return syllables(w.w); }), tot = 0;
+            syl.forEach(function (x) { tot += x; });
+            var span = Math.max(0.3, Math.min((nx - st) * 0.9, tot * 0.5));
+            var acc = 0;
+            for (k = 0; k < L.words.length; k++) {
+                var tw = L.words[k].t !== null ? map(L.words[k].t) : st + span * acc / tot;
+                out.push({ t: tw, w: L.words[k].w, fix: k === 0 || L.words[k].t !== null });
+                acc += syl[k];
+            }
+        }
+        return out;
     }
 
     // ---------- calage ----------
@@ -329,7 +443,7 @@
             res.push(r0);
             if (r0.score > bestSc + 1e-9) { bestSc = r0.score; best = r0; }
         }
-        var anc = best ? best.anc.slice() : [];
+        var anc = best ? best.anc.slice() : [], fixA = best ? best.fix.slice() : [];
         for (i = 0; i < n; i++) if (anc[i] === undefined) anc[i] = null;
         for (var r1 = 0; r1 < res.length; r1++) {
             if (res[r1] === best) continue;
@@ -383,6 +497,7 @@
         var opts = [];
         for (i = 0; i < n; i++) {
             var isA = anc[i] !== null, W = isA ? 0.35 : 0.55, sig = isA ? 0.2 : 0.33, li = [{ t: est[i], v: 0 }];
+            if (fixA[i]) { W = 0.15; sig = 0.08; }
             for (j = 0; j < ons.length; j++) {
                 var o = ons[j];
                 if (o.t < est[i] - W || o.t > est[i] + W || o.t < t0 - 0.05 || o.t > t1) continue;
@@ -408,6 +523,7 @@
 
     G.LyricsCore = {
         trim: trim, promptFromLyrics: promptFromLyrics, readWhisperWords: readWhisperWords, mergeWords: mergeWords,
-        isolateVoice: isolateVoice, wavBytes: wavBytes, voiceOnsets: voiceOnsets, alignWords: alignWords, syllables: syllables
+        isolateVoice: isolateVoice, wavBytes: wavBytes, voiceOnsets: voiceOnsets, alignWords: alignWords, syllables: syllables,
+        parseLRC: parseLRC, rhythmPrint: rhythmPrint, findClip: findClip, lrcWords: lrcWords
     };
 })(window);
