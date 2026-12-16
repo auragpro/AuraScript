@@ -1,5 +1,5 @@
 {
-  "version": "4.5.1",
+  "version": "4.6.0",
   "beta": [
     "AURA-NYCP-RQ2E-52SK"
   ],
@@ -12,9 +12,19 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "[ESSAI] Paroles officielles : ton extrait est maintenant bien retrouvé dans le morceau, même s'il ne dure que quelques secondes (avant, l'extension pouvait se tromper d'endroit et proposer les mauvaises paroles)"
+    "[ESSAI] Calage précis des paroles : un vrai modèle d'alignement écoute chaque syllabe et pose chaque mot à son début exact (téléchargé une seule fois, environ 310 Mo)",
+    "[ESSAI] Ça marche avec « Détecter les paroles » dès que tes paroles sont collées, et avec « Caler avec les paroles officielles »",
+    "[ESSAI] Le coréen est converti en sons pour être calé lui aussi"
   ],
   "history": [
+    {
+      "v": "4.6.0",
+      "notes": [
+        "[ESSAI] Calage précis des paroles : un vrai modèle d'alignement écoute chaque syllabe et pose chaque mot à son début exact (téléchargé une seule fois, environ 310 Mo)",
+        "[ESSAI] Ça marche avec « Détecter les paroles » dès que tes paroles sont collées, et avec « Caler avec les paroles officielles »",
+        "[ESSAI] Le coréen est converti en sons pour être calé lui aussi"
+      ]
+    },
     {
       "v": "4.5.1",
       "notes": [
