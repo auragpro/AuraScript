@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.5.1";
+    var VERSION = "4.6.0";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -1446,22 +1446,148 @@
             host("audioLayer").then(function (r) {
                 if (!r.ok) { showResult(r); return; }
                 var info = r.data;
-                if (!/\.(mp3|wav|flac|ogg)$/i.test(info.fileName)) {
-                    modal("Format non pris en charge : " + info.fileName + "\n\nUtilise un fichier MP3, WAV, FLAC ou OGG.", { cancel: false });
-                    return;
-                }
-                var need = !whisperExe() || !ffmpegExe() || !modelOk();
-                var ask = need ? modal("AuraScript va télécharger ce qu'il faut pour la détection " + qual() + " (environ " + (MODEL.mb + (whisperExe() ? 0 : 40) + (ffmpegExe() ? 0 : 60)) + " Mo, une seule fois).\n\nContinuer ?") : Promise.resolve(true);
-                ask.then(function (yes) {
-                    if (!yes) return;
-                    running = { procs: [], cancelled: false };
-                    setButton(true);
-                    var p = need ? install() : Promise.resolve(true);
-                    p.then(function (ok) {
-                        if (!running || running.cancelled) return;
-                        if (!ok) { stop(); modal("Le téléchargement a échoué. Vérifie ta connexion internet puis réessaie.", { cancel: false }); return; }
-                        analyse(info, hint);
+                var userW = String(hint || "").split(/\s+/).map(L.trim).filter(Boolean);
+                // paroles collées : calage précis direct (modèle d'alignement), sinon l'IA qui écoute
+                if (userW.length) { precise(info, userW, function () { whisperFlow(info, hint); }); return; }
+                whisperFlow(info, hint);
+            });
+        }
+
+        function whisperFlow(info, hint) {
+            if (!/\.(mp3|wav|flac|ogg)$/i.test(info.fileName)) {
+                modal("Format non pris en charge : " + info.fileName + "\n\nUtilise un fichier MP3, WAV, FLAC ou OGG.", { cancel: false });
+                return;
+            }
+            var need = !whisperExe() || !ffmpegExe() || !modelOk();
+            var ask = need ? modal("AuraScript va télécharger ce qu'il faut pour la détection " + qual() + " (environ " + (MODEL.mb + (whisperExe() ? 0 : 40) + (ffmpegExe() ? 0 : 60)) + " Mo, une seule fois).\n\nContinuer ?") : Promise.resolve(true);
+            ask.then(function (yes) {
+                if (!yes) return;
+                running = { procs: [], cancelled: false };
+                setButton(true);
+                var p = need ? install() : Promise.resolve(true);
+                p.then(function (ok) {
+                    if (!running || running.cancelled) return;
+                    if (!ok) { stop(); modal("Le téléchargement a échoué. Vérifie ta connexion internet puis réessaie.", { cancel: false }); return; }
+                    analyse(info, hint);
+                });
+            });
+        }
+
+        // ---------- moteur de calage précis (modèle d'alignement MMS, une seule fois ~310 Mo) ----------
+        var ALIGN_V = "1.31.1", alignSess = null;
+        function alignDir() { return path.join(process.env.APPDATA || os.homedir(), "AuraScript", "align"); }
+        function alignFiles() {
+            var u = "https://unpkg.com/onnxruntime-node@" + ALIGN_V + "/", c = "https://unpkg.com/onnxruntime-common@" + ALIGN_V + "/", out = [];
+            ["package.json", "dist/index.js", "dist/backend.js", "dist/binding.js", "dist/version.js", "bin/napi-v6/win32/x64/onnxruntime_binding.node", "bin/napi-v6/win32/x64/onnxruntime.dll", "bin/napi-v6/win32/x64/DirectML.dll", "bin/napi-v6/win32/x64/dxcompiler.dll"].forEach(function (f) { out.push([u + f, "node_modules/onnxruntime-node/" + f]); });
+            var cj = ["backend-impl", "backend", "env-impl", "env", "index", "inference-session-impl", "inference-session", "lora-adapter-impl", "lora-adapter", "onnx-model", "onnx-value", "tensor-conversion-impl", "tensor-conversion", "tensor-factory-impl", "tensor-factory", "tensor-impl-type-mapping", "tensor-impl", "tensor-utils-impl", "tensor-utils", "tensor", "trace", "type-helper", "version"].map(function (n) { return "dist/cjs/" + n + ".js"; });
+            ["package.json", "dist/cjs/package.json"].concat(cj).forEach(function (f) { out.push([c + f, "node_modules/onnxruntime-common/" + f]); });
+            out.push(["https://huggingface.co/onnx-community/mms-300m-1130-forced-aligner-ONNX/resolve/main/onnx/model_q4.onnx", "model_q4.onnx"]);
+            return out;
+        }
+        function alignReady() {
+            return alignFiles().every(function (f) { try { var st = fs.statSync(path.join(alignDir(), f[1])); return st.size > (f[1] === "model_q4.onnx" ? 200000000 : 10); } catch (e) { return false; } });
+        }
+        function alignLog(m) { try { fs.appendFileSync(path.join(alignDir(), "log.txt"), new Date().toISOString() + " " + m + "\n"); } catch (e) {} }
+        function ensureAligner() {
+            if (alignReady()) return Promise.resolve(true);
+            return modal("Pour caler chaque mot au centième de seconde, AuraScript va télécharger le moteur de calage précis (environ 310 Mo, une seule fois).\n\nContinuer ?").then(function (yes) {
+                if (!yes) return false;
+                var list = alignFiles(), i = 0;
+                function next() {
+                    if (!running || running.cancelled) return Promise.resolve(false);
+                    if (i >= list.length) return Promise.resolve(alignReady());
+                    var f = list[i++], dest = path.join(alignDir(), f[1]);
+                    try { var st = fs.statSync(dest); if (st.size > (f[1] === "model_q4.onnx" ? 200000000 : 10)) return next(); } catch (e) {}
+                    fs.mkdirSync(path.dirname(dest), { recursive: true });
+                    status("Téléchargement du moteur de calage précis (" + i + "/" + list.length + ")" + (f[1] === "model_q4.onnx" ? " — gros fichier, patience..." : "..."));
+                    return run("curl.exe", ["-s", "-L", "--fail", "--retry", "3", "-o", dest + ".part", f[0]], { cwd: alignDir() }).then(function (r) {
+                        if (r.code !== 0) { alignLog("download fail " + f[0] + " " + r.code); return false; }
+                        try { fs.renameSync(dest + ".part", dest); } catch (e) { return false; }
+                        return next();
                     });
+                }
+                fs.mkdirSync(alignDir(), { recursive: true });
+                return next();
+            });
+        }
+        function getSession() {
+            if (alignSess) return alignSess;
+            alignSess = new Promise(function (res) { setTimeout(res, 30); }).then(function () {
+                var ort = nodeRequire(path.join(alignDir(), "node_modules", "onnxruntime-node", "dist", "index.js"));
+                return ort.InferenceSession.create(path.join(alignDir(), "model_q4.onnx"), { executionProviders: ["cpu"], graphOptimizationLevel: "all" }).then(function (sess) { return { ort: ort, sess: sess }; });
+            });
+            alignSess.catch(function (e) { alignLog("load " + (e && (e.stack || e.message) || e)); alignSess = null; });
+            return alignSess;
+        }
+        // mots -> heures exactes (en temps du calque) en écoutant [a0, a1]
+        function alignRun(file, words, a0, a1, job) {
+            var ff = ffmpegExe(), raw = path.join(job, "mono.f32");
+            return run(ff, ["-hide_banner", "-loglevel", "error", "-y", "-ss", String(a0), "-t", String(a1 - a0), "-i", file, "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", raw], { cwd: job }).then(function (r) {
+                if (r.code !== 0 || !exists(raw)) throw new Error("Impossible de lire le son.");
+                var b = fs.readFileSync(raw), x = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~3))), n = x.length, i, mu = 0, sd = 0;
+                for (i = 0; i < n; i++) mu += x[i];
+                mu /= Math.max(1, n);
+                for (i = 0; i < n; i++) { x[i] -= mu; sd += x[i] * x[i]; }
+                sd = Math.sqrt(sd / Math.max(1, n)) + 1e-7;
+                for (i = 0; i < n; i++) x[i] /= sd;
+                status("Calage précis de " + words.length + " mot(s) sur la voix...");
+                return getSession().then(function (o) {
+                    var feeds = {}; feeds[o.sess.inputNames[0]] = new o.ort.Tensor("float32", x, [1, n]);
+                    return o.sess.run(feeds).then(function (out) {
+                        var lg = out[o.sess.outputNames[0]], T = lg.dims[1], V = lg.dims[2], step = n / 16000 / T;
+                        var al = L.ctcAlign(lg.data, T, V, words), res = [], k;
+                        for (k = 0; k < words.length; k++) res.push(al[k] ? a0 + al[k].s * step : null);
+                        // mots sans lettre (signes, chiffres) : placés entre leurs voisins
+                        for (k = 0; k < res.length; k++) if (res[k] === null) {
+                            var pk = k - 1, nk = k + 1;
+                            while (nk < res.length && res[nk] === null) nk++;
+                            var t0 = pk >= 0 ? res[pk] : a0, t1 = nk < res.length ? res[nk] : a1;
+                            res[k] = t0 + (t1 - t0) * (k - pk) / (nk - pk);
+                        }
+                        alignLog("ok " + words.length + " mots, " + (n / 16000).toFixed(1) + " s");
+                        return res;
+                    });
+                });
+            });
+        }
+        // paroles collées -> marqueurs précis ; fallback() si le moteur n'est pas dispo
+        function precise(info, userW, fallback) {
+            running = { procs: [], cancelled: false };
+            setButton(true);
+            var job = path.join(whDir(), "precise");
+            try { rmrf(job); fs.mkdirSync(job, { recursive: true }); } catch (e) {}
+            (window.__getFF ? window.__getFF() : Promise.resolve()).then(function () {
+                if (!ffmpegExe()) throw new Error("ffmpeg");
+                return ensureAligner();
+            }).then(function (ok) {
+                if (!running || running.cancelled) return;
+                if (!ok) { stop(); fallback(); return; }
+                var a0 = Math.max(0, info.srcIn - 0.3), a1 = info.srcOut + 0.3;
+                return alignRun(info.path, userW, a0, a1, job).then(function (times) {
+                    if (!running || running.cancelled) return;
+                    placePrecise(info, userW, times, " calés au centième sur la voix.");
+                });
+            }).catch(function (e) {
+                alignLog("precise " + (e && (e.stack || e.message) || e));
+                if (!running || running.cancelled) return;
+                stop("Calage précis indisponible, détection par l'IA à la place...");
+                fallback();
+            });
+        }
+        function placePrecise(info, words, times, msg, setBox) {
+            var plain = [], prev = -1;
+            for (var i = 0; i < words.length; i++) {
+                var t = Math.max(info.srcIn, Math.min(info.srcOut - 0.02, times[i]));
+                if (t <= prev + 0.02) t = prev + 0.02;
+                prev = t;
+                plain.push({ t: t, w: words[i] });
+            }
+            var ask = info.markers > 0 ? modal("La musique a déjà " + info.markers + " marqueur(s).\nLes remplacer par les mots ?") : Promise.resolve(false);
+            return ask.then(function (replace) {
+                return host("placeMarkers", info.compId, info.layerIndex, J(plain), !!replace).then(function (r) {
+                    if (!r.ok) { stop(); showResult(r); return; }
+                    if (setBox) { lyricsBox.value = words.join(" "); try { localStorage.setItem("aura.lyrics", lyricsBox.value); } catch (e) {} }
+                    stop(r.data + " marqueur(s)" + msg + " Clique sur « Créer les paroles ».");
                 });
             });
         }
@@ -1679,19 +1805,35 @@
                         var use = userWords, ask = Promise.resolve(true);
                         if (userWords.length) {
                             var al0 = L.alignWords(userWords, [lw], ons, info.srcIn, info.srcOut);
-                            if (al0.matched < Math.max(2, userWords.length * 0.35)) ask = modal("Tes paroles ne ressemblent pas à celles trouvées pour ce passage (" + al0.matched + "/" + userWords.length + " mots en commun).\n\nTrouvées : « " + lw.map(function (w) { return w.w; }).join(" ").slice(0, 200) + " »\n\nUtiliser les paroles trouvées ?").then(function (yes) { if (yes) use = []; return yes; });
+                            if (al0.matched < Math.max(2, userWords.length * 0.35)) ask = modal("Tes paroles ne ressemblent pas à celles trouvées pour ce passage (" + al0.matched + "/" + userWords.length + " mots en commun).\n\nTrouvées : « " + lw.map(function (w) { return w.w; }).join(" ").slice(0, 200) + " »\n\nUtiliser les paroles trouvées ? (Non = garder les tiennes)").then(function (yes) { if (yes) use = []; return true; });
                         }
-                        return ask.then(function (go) {
-                            if (!go) { end("Annulé."); return null; }
-                            var words = use.length ? L.alignWords(use, [lw], ons, info.srcIn, info.srcOut).words : L.alignWords(lw.map(function (w) { return w.w; }), [lw], ons, info.srcIn, info.srcOut).words;
-                            var plain = words.map(function (w) { return { t: w.t, w: w.w }; });
-                            var rep = info.markers > 0 ? modal("La musique a déjà " + info.markers + " marqueur(s).\nLes remplacer par les mots ?") : Promise.resolve(false);
-                            return rep.then(function (replace) {
-                                return host("placeMarkers", info.compId, info.layerIndex, J(plain), !!replace).then(function (r2) {
-                                    if (!r2.ok) { end(""); showResult(r2); return; }
-                                    if (!use.length) { lyricsBox.value = plain.map(function (w) { return w.w; }).join(" "); try { localStorage.setItem("aura.lyrics", lyricsBox.value); } catch (e) {} }
-                                    var mm = Math.floor(m.off / 60), ss = Math.floor(m.off % 60);
-                                    end(r2.data + " marqueur(s) posé(s) d'après les paroles officielles de « " + best.trackName + " » (extrait trouvé à " + mm + ":" + (ss < 10 ? "0" : "") + ss + (Math.abs(m.s - 1) > 0.004 ? ", vitesse x" + m.s.toFixed(2) : "") + "). Clique sur « Créer les paroles ».");
+                        return ask.then(function () {
+                            var mm = Math.floor(m.off / 60), ss = Math.floor(m.off % 60);
+                            var where = " (« " + best.trackName + " », extrait trouvé à " + mm + ":" + (ss < 10 ? "0" : "") + ss + (Math.abs(m.s - 1) > 0.004 ? ", vitesse x" + m.s.toFixed(2) : "") + ")";
+                            var words0 = use.length ? use : lw.map(function (w) { return w.w; });
+                            // calage précis par le modèle d'alignement
+                            return ensureAligner().then(function (ok) {
+                                if (!running || running.cancelled) return;
+                                if (!ok) throw new Error("noalign");
+                                return alignRun(info.path, words0, Math.max(0, info.srcIn - 0.3), info.srcOut + 0.3, job).then(function (times) {
+                                    if (!running || running.cancelled) return;
+                                    var rr = running; running = null;
+                                    $("btnSync").textContent = "Caler avec les paroles officielles";
+                                    running = rr;
+                                    return placePrecise(info, words0, times, " calés au centième" + where + ".", !use.length);
+                                });
+                            }).catch(function (e) {
+                                alignLog("sync " + (e && (e.stack || e.message) || e));
+                                // repli : ancien calage (lignes officielles + attaques de la voix)
+                                var words = use.length ? L.alignWords(use, [lw], ons, info.srcIn, info.srcOut).words : L.alignWords(words0, [lw], ons, info.srcIn, info.srcOut).words;
+                                var plain = words.map(function (w) { return { t: w.t, w: w.w }; });
+                                var rep = info.markers > 0 ? modal("La musique a déjà " + info.markers + " marqueur(s).\nLes remplacer par les mots ?") : Promise.resolve(false);
+                                return rep.then(function (replace) {
+                                    return host("placeMarkers", info.compId, info.layerIndex, J(plain), !!replace).then(function (r2) {
+                                        if (!r2.ok) { end(""); showResult(r2); return; }
+                                        if (!use.length) { lyricsBox.value = plain.map(function (w) { return w.w; }).join(" "); try { localStorage.setItem("aura.lyrics", lyricsBox.value); } catch (e2) {} }
+                                        end(r2.data + " marqueur(s) posé(s) d'après les paroles officielles" + where + ". Clique sur « Créer les paroles ».");
+                                    });
                                 });
                             });
                         });
