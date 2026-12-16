@@ -1,30 +1,19 @@
 (function (G) {
-    var VOICE_FILTER = "aformat=channel_layouts=stereo,aresample=16000,dialoguenhance=original=0:enhance=3," +
-        "pan=mono|c0=FC,highpass=f=200,lowpass=f=3000,asetnsamples=n=160:p=0," +
-        "astats=metadata=1:reset=1:measure_overall=RMS_level:measure_perchannel=none," +
-        "aspectralstats=win_size=512:measure=flatness,ametadata=print:file=env.txt";
-
     function trim(s) {
         return String(s).replace(/^\s+|\s+$/g, "");
     }
 
-    function stripAccents(s) {
-        var from = "àâäáãåçéèêëíìîïñóòôöõúùûüýÿÀÂÄÁÃÅÇÉÈÊËÍÌÎÏÑÓÒÔÖÕÚÙÛÜÝœŒæÆ";
-        var to = "aaaaaaceeeeiiiinooooouuuuyyAAAAAACEEEEIIIINOOOOOUUUUYoOaA";
-        var out = "";
-        for (var i = 0; i < s.length; i++) {
-            var c = s.charAt(i), k = from.indexOf(c);
-            if (k >= 0) c = to.charAt(k);
-            if (c.charCodeAt(0) > 126) c = " ";
-            out += c;
-        }
-        return out;
-    }
-
+    // Paroles envoyées à l'IA comme indice : on garde TOUT (coréen, accents...) car le texte passe
+    // par un fichier UTF-8. On coupe vers ~200 jetons, car whisper ne garde que la fin d'un indice trop long.
     function promptFromLyrics(text) {
-        var s = stripAccents(String(text || "")).replace(/[\r\n\t]+/g, " ").replace(/["%^&|<>!]/g, " ").replace(/\s+/g, " ");
-        s = trim(s);
-        if (s.length > 600) s = s.substring(0, 600);
+        var s = trim(String(text || "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " "));
+        var est = 0, i;
+        for (i = 0; i < s.length; i++) {
+            var c = s.charCodeAt(i);
+            est += (c >= 0x1100) ? 1.6 : (c > 127 ? 0.6 : 0.28);
+            if (est > 200) break;
+        }
+        if (i < s.length) s = s.substring(0, i).replace(/\s+\S*$/, "");
         return s;
     }
 
@@ -33,147 +22,200 @@
             .replace(/\\n/g, " ").replace(/\\t/g, " ").replace(/\\"/g, "\"").replace(/\\\//g, "/").replace(/\\\\/g, "\\");
     }
 
-    function dtwStart(chunk, fallback) {
+    function cleanWord(w) {
+        w = trim(w);
+        if (!w || /[\[\]\(\)\*♪♫\uFFFD]/.test(w)) return "";
+        try { w = w.replace(new RegExp("^[^\\p{L}\\p{N}']+|[^\\p{L}\\p{N}']+$", "gu"), ""); } catch (eU) { w = w.replace(/^[^\wÀ-ÿㄱ-힣']+|[^\wÀ-ÿㄱ-힣']+$/g, ""); }
+        return w;
+    }
+
+    function firstDtw(chunk) {
         var re = /"text"\s*:\s*"((?:[^"\\]|\\.)*)"((?:(?!"text")[\s\S])*?)"t_dtw"\s*:\s*(-?[\d.]+)/g, m;
         while ((m = re.exec(chunk)) !== null) {
             var tx = unescapeJsonText(m[1]);
             if (/^\s*\[_/.test(tx) || !trim(tx)) continue;
             var t = parseFloat(m[3]);
-            if (isNaN(t) || t < 0) return fallback;
-            t = t / 100;
-            if (Math.abs(t - fallback) > 1.5) return fallback;
-            return (t + fallback) / 2;
+            return (isNaN(t) || t < 0) ? -1 : t / 100;
         }
-        return fallback;
+        return -1;
     }
 
-    function readWhisperWords(txt) {
+    // Mots entendus par whisper (un segment = un mot grâce à -ml 1 -sow). Heure = DTW (alignement
+    // sur l'attention du modèle) quand il est cohérent, sinon l'heure du segment.
+    function readWhisperWords(txt, offsetSec) {
         txt = String(txt || "");
+        var off = offsetSec || 0;
         var re = /"offsets"\s*:\s*\{\s*"from"\s*:\s*(\d+)\s*,\s*"to"\s*:\s*(\d+)\s*\}\s*,\s*"text"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
         var segs = [], m;
         while ((m = re.exec(txt)) !== null) segs.push({ from: parseInt(m[1], 10) / 1000, text: m[3], start: m.index, end: re.lastIndex });
-        var words = [];
+        var words = [], lastD = -1, prevT = -1;
         for (var si = 0; si < segs.length; si++) {
             var sg = segs[si];
-            var chunkEnd = (si + 1 < segs.length) ? segs[si + 1].start : txt.length;
-            m = [null, null, null, sg.text];
-            var w = trim(unescapeJsonText(m[3]));
+            var w = cleanWord(unescapeJsonText(sg.text));
             if (!w) continue;
-            if (/[\[\]\(\)\*♪♫]/.test(w)) continue;
-            try { w = w.replace(new RegExp("^[^\\p{L}\\p{N}']+|[^\\p{L}\\p{N}']+$", "gu"), ""); } catch (eU) { w = w.replace(/^[^\wÀ-ÿ']+|[^\wÀ-ÿ']+$/g, ""); }
-            if (!w) continue;
-            var chunk = txt.substring(sg.end, chunkEnd), pm, pr = /"p"\s*:\s*([\d.]+)/g, ps = 0, pn = 0;
+            var chunk = txt.substring(sg.end, (si + 1 < segs.length) ? segs[si + 1].start : txt.length);
+            var pm, pr = /"p"\s*:\s*([\d.]+)/g, ps = 0, pn = 0;
             while ((pm = pr.exec(chunk)) !== null) { ps += parseFloat(pm[1]); pn++; }
-            words.push({ t: dtwStart(chunk, sg.from), w: w, p: pn ? ps / pn : 0.5 });
+            var d = firstDtw(chunk), t = sg.from;
+            if (d >= 0 && d > lastD + 0.01 && Math.abs(d - sg.from) <= 1.2) t = d;
+            if (d > lastD) lastD = d;
+            if (t <= prevT + 0.02) t = prevT + 0.02;
+            prevT = t;
+            words.push({ t: t + off, w: w, p: pn ? ps / pn : 0.5 });
         }
         return words;
     }
 
-    function readVoiceOnsets(txt, offsetSec) {
-        if (!txt) return [];
-        var blocks = txt.split("frame:");
-        var T = [], S0 = [], i;
-        for (i = 1; i < blocks.length; i++) {
-            var b = blocks[i];
-            var mt = /pts_time:([\d.]+)/.exec(b);
-            var mr = /RMS_level=(-?[\d.]+|-inf)/.exec(b);
-            var mf = /flatness=([\d.eE+\-]+)/.exec(b);
-            if (!mt) continue;
-            var e = (!mr || mr[1] === "-inf") ? -120 : Math.max(-120, parseFloat(mr[1]));
-            var f = mf ? parseFloat(mf[1]) : 1;
-            if (isNaN(f)) f = 1;
-            T.push(parseFloat(mt[1]) + offsetSec);
-            S0.push(Math.max(0, (e + 60) / 60) * (1 - Math.min(1, f * 1.5)));
+    // ---------- traitement du son (FFT maison, rien à télécharger) ----------
+    function makeFFT(N) {
+        var lev = 0; while ((1 << lev) < N) lev++;
+        var rev = new Uint32Array(N), cs = new Float64Array(N >> 1), sn = new Float64Array(N >> 1), i;
+        for (i = 0; i < N; i++) { var r = 0, x = i; for (var b = 0; b < lev; b++) { r = (r << 1) | (x & 1); x >>= 1; } rev[i] = r; }
+        for (i = 0; i < (N >> 1); i++) { cs[i] = Math.cos(2 * Math.PI * i / N); sn[i] = -Math.sin(2 * Math.PI * i / N); }
+        return function (re, im) {
+            var i2, j, k, t;
+            for (i2 = 0; i2 < N; i2++) { j = rev[i2]; if (j > i2) { t = re[i2]; re[i2] = re[j]; re[j] = t; t = im[i2]; im[i2] = im[j]; im[j] = t; } }
+            for (var size = 2; size <= N; size <<= 1) {
+                var half = size >> 1, step = N / size;
+                for (i2 = 0; i2 < N; i2 += size) {
+                    for (j = 0, k = 0; j < half; j++, k += step) {
+                        var a = i2 + j, b2 = a + half;
+                        var tr = re[b2] * cs[k] - im[b2] * sn[k], ti = re[b2] * sn[k] + im[b2] * cs[k];
+                        re[b2] = re[a] - tr; im[b2] = im[a] - ti;
+                        re[a] += tr; im[a] += ti;
+                    }
+                }
+            }
+        };
+    }
+
+    function hann(N) {
+        var w = new Float64Array(N);
+        for (var i = 0; i < N; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+        return w;
+    }
+
+    // pcm : Int16Array stéréo entrelacé. Renvoie la voix isolée (mono Int16) : on ne garde que ce qui
+    // est au centre du mixage (même son, même phase à gauche et à droite) = la voix principale.
+    function isolateVoice(pcm, sr) {
+        var n = Math.floor(pcm.length / 2), N = 1024, hop = 256, H = N >> 1;
+        var fft = makeFFT(N), w = hann(N), re = new Float64Array(N), im = new Float64Array(N);
+        var out = new Float64Array(n + N), norm = new Float64Array(n + N);
+        var kLo = Math.floor(120 * N / sr), kHi = Math.ceil(7500 * N / sr);
+        for (var s = -H; s < n; s += hop) {
+            var i, k;
+            for (i = 0; i < N; i++) {
+                var p = s + i;
+                if (p >= 0 && p < n) { re[i] = pcm[2 * p] * w[i]; im[i] = pcm[2 * p + 1] * w[i]; } else { re[i] = 0; im[i] = 0; }
+            }
+            fft(re, im);
+            var Mr = new Float64Array(H + 1), Mi = new Float64Array(H + 1);
+            for (k = kLo; k <= Math.min(kHi, H); k++) {
+                var nk = (N - k) % N;
+                var a = re[k], b = im[k], c = re[nk], d = im[nk];
+                var Lr = (a + c) / 2, Li = (b - d) / 2, Rr = (b + d) / 2, Ri = (c - a) / 2;
+                var cc = (Lr * Rr + Li * Ri) / ((Lr * Lr + Li * Li + Rr * Rr + Ri * Ri) / 2 + 1e-9);
+                var m = (cc - 0.55) / 0.4; m = m <= 0 ? 0 : (m >= 1 ? 1 : Math.pow(m, 1.5));
+                Mr[k] = (Lr + Rr) / 2 * m; Mi[k] = (Li + Ri) / 2 * m;
+            }
+            for (k = 0; k < N; k++) {
+                if (k <= H) { re[k] = Mr[k]; im[k] = -Mi[k]; } else { re[k] = Mr[N - k]; im[k] = Mi[N - k]; }
+            }
+            fft(re, im);
+            for (i = 0; i < N; i++) {
+                var q = s + i;
+                if (q < 0 || q >= n) continue;
+                out[q] += re[i] / N * w[i];
+                norm[q] += w[i] * w[i];
+            }
         }
-        var n = T.length;
-        if (n < 10) return [];
-        var S = [], O = [], k, mx = 0;
-        for (i = 0; i < n; i++) {
-            var a = Math.max(0, i - 1), z = Math.min(n - 1, i + 1), sum = 0;
-            for (k = a; k <= z; k++) sum += S0[k];
-            S.push(sum / (z - a + 1));
+        var peak = 1e-9, j;
+        for (j = 0; j < n; j++) { if (norm[j] > 1e-6) out[j] /= norm[j]; var av = Math.abs(out[j]); if (av > peak) peak = av; }
+        var g = 29000 / peak, res = new Int16Array(n);
+        for (j = 0; j < n; j++) res[j] = Math.max(-32767, Math.min(32767, Math.round(out[j] * g)));
+        return res;
+    }
+
+    function wavBytes(mono, sr) {
+        var buf = new ArrayBuffer(44 + mono.length * 2), v = new DataView(buf);
+        function str(o, s) { for (var i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); }
+        str(0, "RIFF"); v.setUint32(4, 36 + mono.length * 2, true); str(8, "WAVE"); str(12, "fmt ");
+        v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true);
+        v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data");
+        v.setUint32(40, mono.length * 2, true);
+        for (var i = 0; i < mono.length; i++) v.setInt16(44 + i * 2, mono[i], true);
+        return new Uint8Array(buf);
+    }
+
+    // Début des notes chantées : énergie de la voix (centre du mixage, 250-3200 Hz) toutes les 10 ms,
+    // puis chaque creux suivi d'une remontée = une attaque possible (t en secondes, s = force en dB).
+    function voiceOnsets(pcm, sr, offsetSec) {
+        var n = Math.floor(pcm.length / 2), N = 2048, hop = Math.round(sr / 100), H = N >> 1;
+        var fft = makeFFT(N), w = hann(N), re = new Float64Array(N), im = new Float64Array(N);
+        var kLo = Math.ceil(250 * N / sr), kHi = Math.floor(3200 * N / sr);
+        var nf = Math.floor(n / hop) + 1, E = new Float64Array(nf), f, i, k;
+        for (f = 0; f < nf; f++) {
+            var s = f * hop - H;
+            for (i = 0; i < N; i++) {
+                var p = s + i;
+                if (p >= 0 && p < n) { re[i] = pcm[2 * p] * w[i]; im[i] = pcm[2 * p + 1] * w[i]; } else { re[i] = 0; im[i] = 0; }
+            }
+            fft(re, im);
+            var sum = 0;
+            for (k = kLo; k <= kHi; k++) {
+                var nk = N - k, a = re[k], b = im[k], c = re[nk], d = im[nk];
+                var Lr = (a + c) / 2, Li = (b - d) / 2, Rr = (b + d) / 2, Ri = (c - a) / 2;
+                var l2 = Lr * Lr + Li * Li, r2 = Rr * Rr + Ri * Ri;
+                var sim = 2 * Math.sqrt(l2 * r2) / (l2 + r2 + 1e-9);
+                var wt = (sim - 0.8) / 0.2; if (wt <= 0) continue; if (wt > 1) wt = 1;
+                var mr = (Lr + Rr) / 2, mi = (Li + Ri) / 2;
+                sum += Math.sqrt(mr * mr + mi * mi) * wt * wt;
+            }
+            E[f] = 20 * Math.log(sum / N + 1e-6) / Math.LN10;
         }
-        for (i = 0; i < n; i++) {
-            var mn = S[i];
-            for (k = Math.max(0, i - 4); k < i; k++) if (S[k] < mn) mn = S[k];
-            O.push(Math.max(0, S[i] - mn));
-            if (O[i] > mx) mx = O[i];
-        }
-        if (mx <= 0) return [];
+        var Es = new Float64Array(nf);
+        for (f = 0; f < nf; f++) { var a0 = Math.max(0, f - 1), z = Math.min(nf - 1, f + 1), acc = 0; for (k = a0; k <= z; k++) acc += E[k]; Es[f] = acc / (z - a0 + 1); }
         var ons = [];
-        for (i = 2; i < n - 2; i++) {
-            var isPeak = true;
-            for (k = i - 2; k <= i + 2; k++) if (O[k] > O[i]) { isPeak = false; break; }
-            if (!isPeak || O[i] <= 0.08 * mx) continue;
-            var j = i;
-            for (k = Math.max(0, i - 8); k <= i; k++) if (S[k] < S[j]) j = k;
-            var q = j;
-            while (q < i && S[q] < S[j] + 0.15 * (S[i] - S[j])) q++;
-            if (ons.length && T[q] <= ons[ons.length - 1].t) continue;
-            ons.push({ t: T[q], s: O[i] / mx });
+        for (f = 1; f < nf - 1; f++) {
+            var lo = Math.max(0, f - 6), hi = Math.min(nf, f + 7), isMin = true;
+            for (k = lo; k < hi; k++) if (Es[k] < Es[f]) { isMin = false; break; }
+            if (!isMin) continue;
+            var rise = -1e9, pre = -1e9;
+            for (k = f; k < Math.min(nf, f + 15); k++) if (Es[k] > rise) rise = Es[k];
+            for (k = Math.max(0, f - 25); k <= f; k++) if (Es[k] > pre) pre = Es[k];
+            rise -= Es[f]; pre -= Es[f];
+            var st = Math.min(rise, pre);
+            if (st <= 1.5) continue;
+            var j = f, tgt = Es[f] + 0.35 * rise;
+            while (j < Math.min(nf - 1, f + 15) && Es[j] < tgt) j++;
+            var tt = j * hop / sr + (offsetSec || 0);
+            if (ons.length && tt - ons[ons.length - 1].t < 0.05) { if (st > ons[ons.length - 1].s) ons[ons.length - 1] = { t: tt, s: st }; continue; }
+            ons.push({ t: tt, s: st });
         }
+        // la voix commence déjà au tout début du passage : on garde ce début comme attaque possible
+        var head = -1e9, srt = Array.prototype.slice.call(Es).sort(function (x, y) { return x - y; }), med = srt[Math.floor(srt.length / 2)];
+        for (f = 0; f < Math.min(nf, 30); f++) if (Es[f] > head) head = Es[f];
+        if (head > med - 15 && (!ons.length || ons[0].t - (offsetSec || 0) > 0.15)) ons.unshift({ t: (offsetSec || 0) + 0.02, s: 4 });
         return ons;
     }
 
-    function bestOnset(ons, t, lo, hi) {
-        var best = null, bs = 0;
-        for (var k = 0; k < ons.length; k++) {
-            var o = ons[k];
-            if (o.t <= lo || o.t >= hi || Math.abs(o.t - t) > 0.35) continue;
-            var d = (o.t - t) / 0.3;
-            var sc = o.s * Math.exp(-d * d);
-            if (sc > bs) { bs = sc; best = o.t; }
-        }
-        return best;
-    }
-
-    function snapWordsToOnsets(words, ons) {
-        if (!ons || !ons.length || !words.length) return 0;
-        var n = words.length, i, snapped = 0;
-        var orig = [], isM = [];
-        for (i = 0; i < n; i++) { orig.push(words[i].t); isM.push(words[i].m !== false); }
-
-        var prev = -1;
-        for (i = 0; i < n; i++) {
-            if (!isM[i]) continue;
-            var b = bestOnset(ons, orig[i], prev + 0.06, 1e9);
-            var v = (b !== null) ? b : orig[i];
-            if (b !== null) snapped++;
-            if (v <= prev + 0.04) v = prev + 0.04;
-            words[i].t = v;
-            prev = v;
-        }
-
-        for (i = 0; i < n; i++) {
-            if (isM[i]) continue;
-            var pi = i - 1, ni = i + 1;
-            while (ni < n && !isM[ni]) ni++;
-            var lo = (pi >= 0) ? words[pi].t : -1;
-            var hi = (ni < n) ? words[ni].t : 1e9;
-            var est = orig[i];
-            var pa = i - 1; while (pa >= 0 && !isM[pa]) pa--;
-            if (pa >= 0 && ni < n && orig[ni] > orig[pa]) {
-                var r = (orig[i] - orig[pa]) / (orig[ni] - orig[pa]);
-                est = words[pa].t + r * (words[ni].t - words[pa].t);
-            } else if (pa >= 0) {
-                est = orig[i] + (words[pa].t - orig[pa]);
-            } else if (ni < n) {
-                est = orig[i] + (words[ni].t - orig[ni]);
-            }
-            var b2 = bestOnset(ons, est, lo + 0.06, hi - 0.06);
-            var v2 = (b2 !== null) ? b2 : est;
-            if (b2 !== null) snapped++;
-            if (v2 <= lo + 0.04) v2 = lo + 0.04;
-            if (hi < 1e9 && v2 >= hi - 0.04) v2 = (lo + hi) / 2;
-            words[i].t = v2;
-        }
-        return snapped;
-    }
-
+    // ---------- textes ----------
     function normWord(w) {
         var s = String(w).toLowerCase();
-        try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); return s.replace(new RegExp("[^\\p{L}\\p{N}]", "gu"), ""); } catch (e) {}
-        return stripAccents(s).replace(/[^a-z0-9]/g, "");
+        try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC"); return s.replace(new RegExp("[^\\p{L}\\p{N}]", "gu"), ""); } catch (e) {}
+        return s.replace(/[^a-z0-9ㄱ-힣]/g, "");
+    }
+
+    function syllables(w) {
+        var s = normWord(w), n = 0, i, c;
+        if (!s) return 1;
+        var asian = 0;
+        for (i = 0; i < s.length; i++) { c = s.charCodeAt(i); if ((c >= 0xAC00 && c <= 0xD7A3) || (c >= 0x3040 && c <= 0x30FF) || (c >= 0x4E00 && c <= 0x9FFF)) asian++; }
+        if (asian) return asian;
+        var g = s.match(/[aeiouyàâäáãåéèêëíìîïóòôöõúùûüœæ]+/g);
+        n = g ? g.length : 1;
+        if (n > 1 && /[^aeiouy]e$/.test(s) && !/[^aeiouy]le$/.test(s)) n--;
+        return Math.max(1, n);
     }
 
     function levenshtein(a, b) {
@@ -196,65 +238,162 @@
 
     function wordSim(a, b) {
         if (!a || !b) return 0;
-        var m = Math.max(a.length, b.length);
-        return 1 - levenshtein(a, b) / m;
+        if (a === b) return 1;
+        if (a.length <= 2 || b.length <= 2) return 0;
+        return 1 - levenshtein(a, b) / Math.max(a.length, b.length);
     }
 
-    function alignLyrics(userWords, heard, t0, t1) {
-        var U = [], H = [], i, j;
-        for (i = 0; i < userWords.length; i++) U.push(normWord(userWords[i]));
-        for (j = 0; j < heard.length; j++) {
-            if (heard[j].t >= t0 - 1 && heard[j].t <= t1 + 1) H.push({ n: normWord(heard[j].w), t: heard[j].t });
+    // Toutes les passes (langues) réunies : un même mot entendu deux fois au même endroit = gardé une fois.
+    function mergeWords(lists) {
+        var all = [], i, j;
+        for (i = 0; i < lists.length; i++) for (j = 0; j < lists[i].length; j++) all.push({ t: lists[i][j].t, w: lists[i][j].w, p: lists[i][j].p, n: normWord(lists[i][j].w), k: i });
+        all.sort(function (a, b) { return a.t - b.t; });
+        var out = [];
+        for (i = 0; i < all.length; i++) {
+            var cur = all[i], dup = -1;
+            for (j = out.length - 1; j >= 0 && cur.t - out[j].t < 1; j--) if (out[j].k !== cur.k && (out[j].n === cur.n || wordSim(out[j].n, cur.n) >= 0.75)) { dup = j; break; }
+            if (dup < 0) out.push(cur); else if (cur.p > out[dup].p) out[dup] = cur;
         }
-        var n = U.length, m = H.length;
-        var times = [];
-        for (i = 0; i < n; i++) times.push(null);
+        out.sort(function (a, b) { return a.t - b.t; });
+        return out.map(function (x) { return { t: x.t, w: x.w, p: x.p }; });
+    }
 
-        if (m) {
-            var dp = [], bt = [];
-            for (i = 0; i <= n; i++) { dp.push([]); bt.push([]); for (j = 0; j <= m; j++) { dp[i].push(0); bt[i].push(0); } }
-            for (i = 1; i <= n; i++) {
-                for (j = 1; j <= m; j++) {
-                    var best = dp[i - 1][j], dir = 1;
-                    if (dp[i][j - 1] > best) { best = dp[i][j - 1]; dir = 2; }
-                    var s = wordSim(U[i - 1], H[j - 1].n);
-                    if (s >= 0.5 && dp[i - 1][j - 1] + s > best) { best = dp[i - 1][j - 1] + s; dir = 3; }
-                    dp[i][j] = best;
-                    bt[i][j] = dir;
+    // Choix global (programmation dynamique) : une option par mot, dans l'ordre, sans se marcher dessus.
+    function bestPath(opts, minGap) {
+        var n = opts.length, i, a, b, NEG = -1e18, sc = [], from = [];
+        if (!n) return [];
+        for (i = 0; i < n; i++) {
+            sc.push([]); from.push([]);
+            for (a = 0; a < opts[i].length; a++) {
+                var o = opts[i][a], bv = (i === 0) ? 0 : NEG, bk = -1;
+                if (i > 0) for (b = 0; b < opts[i - 1].length; b++) {
+                    var pv = sc[i - 1][b];
+                    if (pv <= NEG) continue;
+                    var gap = o.t - opts[i - 1][b].t;
+                    if (gap < 0.02) continue;
+                    if (gap < minGap) { var q = (minGap - gap) / 0.03; pv -= q * q; }
+                    if (pv > bv) { bv = pv; bk = b; }
                 }
+                sc[i].push(bv <= NEG ? NEG : bv + o.v);
+                from[i].push(bk);
             }
-            i = n; j = m;
-            while (i > 0 && j > 0) {
-                if (bt[i][j] === 3) { times[i - 1] = H[j - 1].t; i--; j--; }
-                else if (bt[i][j] === 1) i--;
-                else j--;
+        }
+        var last = -1, lv = NEG, res = [];
+        for (a = 0; a < sc[n - 1].length; a++) if (sc[n - 1][a] > lv) { lv = sc[n - 1][a]; last = a; }
+        if (last < 0) return null;
+        for (i = n - 1; i >= 0; i--) { res[i] = opts[i][last].t; last = from[i][last]; if (i > 0 && last < 0) return null; }
+        return res;
+    }
+
+    function textAnchors(U, heard, t0, t1) {
+        var n = U.length, i, j, Hd = [], anc = [], score = 0;
+        for (j = 0; j < heard.length; j++) if (heard[j].t >= t0 - 1 && heard[j].t <= t1 + 1) Hd.push({ n: normWord(heard[j].w), t: heard[j].t });
+        var m = Hd.length;
+        for (i = 0; i < n; i++) anc.push(null);
+        if (!m) return { anc: anc, score: 0 };
+        var dp = [], bt = [];
+        for (i = 0; i <= n; i++) { dp.push(new Float64Array(m + 1)); bt.push(new Uint8Array(m + 1)); }
+        for (i = 1; i <= n; i++) {
+            for (j = 1; j <= m; j++) {
+                var best = dp[i - 1][j], dir = 1;
+                if (dp[i][j - 1] > best) { best = dp[i][j - 1]; dir = 2; }
+                var s = wordSim(U[i - 1], Hd[j - 1].n);
+                if (s >= 0.6 && dp[i - 1][j - 1] + s > best) { best = dp[i - 1][j - 1] + s; dir = 3; }
+                dp[i][j] = best; bt[i][j] = dir;
+            }
+        }
+        score = dp[n][m];
+        i = n; j = m;
+        while (i > 0 && j > 0) {
+            if (bt[i][j] === 3) { anc[i - 1] = Hd[j - 1].t; i--; j--; }
+            else if (bt[i][j] === 1) i--;
+            else j--;
+        }
+        return { anc: anc, score: score };
+    }
+
+    // ---------- calage ----------
+    // 1) tes paroles <-> mots entendus (ordre respecté) ; 2) mots non entendus placés selon leurs syllabes ;
+    // 3) chaque mot posé sur une vraie attaque de la voix, tous ensemble (programmation dynamique).
+    function alignWords(userWords, heard, ons, t0, t1) {
+        var n = userWords.length, i, j;
+        if (!n) return { words: [], matched: 0 };
+        var U = [], syl = [];
+        for (i = 0; i < n; i++) { U.push(normWord(userWords[i])); syl.push(syllables(userWords[i])); }
+        // chaque passe (langue) est comparée à tes paroles ; la passe qui en reconnaît le plus sert de base,
+        // les autres complètent les trous seulement si l'ordre reste logique
+        var lists = (heard.length && heard[0] instanceof Array) ? heard : [heard];
+        var best = null, bestSc = -1, res = [];
+        for (var li0 = 0; li0 < lists.length; li0++) {
+            var r0 = textAnchors(U, lists[li0], t0, t1);
+            res.push(r0);
+            if (r0.score > bestSc + 1e-9) { bestSc = r0.score; best = r0; }
+        }
+        var anc = best ? best.anc.slice() : [];
+        for (i = 0; i < n; i++) if (anc[i] === undefined) anc[i] = null;
+        for (var r1 = 0; r1 < res.length; r1++) {
+            if (res[r1] === best) continue;
+            for (i = 0; i < n; i++) {
+                if (anc[i] !== null || res[r1].anc[i] === null) continue;
+                var tt = res[r1].anc[i], okk = true;
+                for (j = i - 1; j >= 0; j--) if (anc[j] !== null) { if (anc[j] >= tt - 0.05) okk = false; break; }
+                for (j = i + 1; j < n; j++) if (anc[j] !== null) { if (anc[j] <= tt + 0.05) okk = false; break; }
+                if (okk) anc[i] = tt;
+            }
+        }
+        var matched = 0, idx = [];
+        for (i = 0; i < n; i++) if (anc[i] !== null) { matched++; idx.push(i); }
+
+        // rythme moyen (secondes par syllabe) d'après les mots reconnus
+        var rates = [];
+        for (i = 1; i < idx.length; i++) {
+            var a = idx[i - 1], b = idx[i], sy = 0;
+            for (j = a; j < b; j++) sy += syl[j];
+            var dt = anc[b] - anc[a];
+            if (dt > 0.05 && dt < 4) rates.push(dt / sy);
+        }
+        rates.sort(function (x, y) { return x - y; });
+        var rate = rates.length ? rates[Math.floor(rates.length / 2)] : 0.3;
+        rate = Math.max(0.16, Math.min(0.7, rate));
+
+        var est = [];
+        for (i = 0; i < n; i++) est.push(anc[i]);
+        if (!matched) {
+            var startT = t0, tot = 0;
+            for (i = 0; i < ons.length; i++) if (ons[i].t >= t0 - 0.02 && ons[i].s >= 3) { startT = ons[i].t; break; }
+            for (i = 0; i < n; i++) tot += syl[i];
+            var span = Math.max(0.2, Math.min(t1 - 0.05, startT + tot * rate) - startT), acc0 = 0;
+            for (i = 0; i < n; i++) { est[i] = startT + span * acc0 / tot; acc0 += syl[i]; }
+        } else {
+            var f0 = idx[0], l0 = idx[idx.length - 1], sb = 0, k;
+            for (i = f0 - 1; i >= 0; i--) { sb += syl[i]; est[i] = anc[f0] - sb * rate; }
+            if (f0 > 0 && est[0] < t0) { var sc = (anc[f0] - t0) / (anc[f0] - est[0]); for (i = 0; i < f0; i++) est[i] = anc[f0] - (anc[f0] - est[i]) * sc; }
+            sb = 0;
+            for (i = l0 + 1; i < n; i++) { sb += syl[i - 1]; est[i] = anc[l0] + sb * rate; }
+            if (l0 < n - 1 && est[n - 1] > t1 - 0.05) { var sc2 = (t1 - 0.05 - anc[l0]) / (est[n - 1] - anc[l0]); for (i = l0 + 1; i < n; i++) est[i] = anc[l0] + (est[i] - anc[l0]) * Math.max(0, sc2); }
+            for (k = 1; k < idx.length; k++) {
+                var p0 = idx[k - 1], p1 = idx[k], tsy = 0, cum = 0;
+                if (p1 - p0 < 2) continue;
+                for (j = p0; j < p1; j++) tsy += syl[j];
+                for (j = p0 + 1; j < p1; j++) { cum += syl[j - 1]; est[j] = anc[p0] + (anc[p1] - anc[p0]) * cum / tsy; }
             }
         }
 
-        var matched = 0, matchedFlags = [];
-        for (i = 0; i < n; i++) { matchedFlags.push(times[i] !== null); if (times[i] !== null) matched++; }
-        if (!matched) return { words: null, matched: 0 };
-
-        var step = 0.25;
-        var first = -1, last = -1;
-        for (i = 0; i < n; i++) if (times[i] !== null) { if (first < 0) first = i; last = i; }
-        for (i = first - 1; i >= 0; i--) times[i] = Math.max(t0, times[i + 1] - step);
-        for (i = last + 1; i < n; i++) times[i] = Math.min(t1 - 0.05, times[i - 1] + step);
-        i = first;
-        while (i < last) {
-            var k = i + 1;
-            while (times[k] === null) k++;
-            if (k > i + 1) {
-                var total = 0, acc = 0, q;
-                for (q = i; q < k; q++) total += Math.max(1, U[q].length);
-                for (q = i + 1; q < k; q++) {
-                    acc += Math.max(1, U[q - 1].length);
-                    times[q] = times[i] + (times[k] - times[i]) * acc / total;
-                }
+        // pose sur les attaques : chaque mot choisit une attaque proche de son heure estimée (ou garde l'estimation)
+        var opts = [];
+        for (i = 0; i < n; i++) {
+            var isA = anc[i] !== null, W = isA ? 0.35 : 0.55, sig = isA ? 0.2 : 0.33, li = [{ t: est[i], v: 0 }];
+            for (j = 0; j < ons.length; j++) {
+                var o = ons[j];
+                if (o.t < est[i] - W || o.t > est[i] + W || o.t < t0 - 0.05 || o.t > t1) continue;
+                var dd = (o.t - est[i]) / sig;
+                li.push({ t: o.t, v: 1.2 * Math.log(1 + o.s) - dd * dd });
             }
-            i = k;
+            opts.push(li);
         }
-
+        for (i = 1; i < n; i++) if (opts[i][0].t < opts[i - 1][0].t + 0.05) opts[i][0].t = opts[i - 1][0].t + 0.05;
+        var times = bestPath(opts, 0.07);
+        if (!times) { times = []; for (i = 0; i < n; i++) times.push(opts[i][0].t); }
         var out = [], prev = -1;
         for (i = 0; i < n; i++) {
             var t = times[i];
@@ -262,26 +401,13 @@
             if (t > t1 - 0.04) t = t1 - 0.04;
             if (t <= prev + 0.04) t = prev + 0.04;
             prev = t;
-            out.push({ t: t, w: userWords[i], m: matchedFlags[i] });
+            out.push({ t: t, w: userWords[i], m: anc[i] !== null });
         }
         return { words: out, matched: matched };
     }
 
-    function mergeWords(lists) {
-        if (lists.length === 1) return lists[0];
-        var all = [], i, j;
-        for (i = 0; i < lists.length; i++) for (j = 0; j < lists[i].length; j++) all.push({ t: lists[i][j].t, w: lists[i][j].w, p: lists[i][j].p, s: i });
-        all.sort(function (a, b) { return a.t - b.t; });
-        var out = [];
-        for (i = 0; i < all.length; i++) {
-            var cur = all[i], k = out.length - 1, clash = -1;
-            for (; k >= 0 && cur.t - out[k].t < 0.18; k--) if (out[k].s !== cur.s) { clash = k; break; }
-            if (clash < 0) { out.push(cur); continue; }
-            if (cur.p > out[clash].p) out[clash] = cur;
-        }
-        out.sort(function (a, b) { return a.t - b.t; });
-        return out.map(function (x) { return { t: x.t, w: x.w, p: x.p }; });
-    }
-
-    G.LyricsCore = { mergeWords: mergeWords, VOICE_FILTER: VOICE_FILTER, trim: trim, promptFromLyrics: promptFromLyrics, readWhisperWords: readWhisperWords, readVoiceOnsets: readVoiceOnsets, snapWordsToOnsets: snapWordsToOnsets, alignLyrics: alignLyrics };
+    G.LyricsCore = {
+        trim: trim, promptFromLyrics: promptFromLyrics, readWhisperWords: readWhisperWords, mergeWords: mergeWords,
+        isolateVoice: isolateVoice, wavBytes: wavBytes, voiceOnsets: voiceOnsets, alignWords: alignWords, syllables: syllables
+    };
 })(window);
