@@ -1,5 +1,5 @@
 {
-  "version": "4.4.8",
+  "version": "4.4.9",
   "beta": [
     "AURA-NYCP-RQ2E-52SK"
   ],
@@ -12,9 +12,19 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "[ESSAI] Extraire l'audio : le MP3 vient du son de la vidéo elle-même, donc parfaitement calé dessus (avant il pouvait être décalé)"
+    "[ESSAI] Paroles : l'IA reçoit maintenant tes paroles en entier. Avant, le coréen et les accents étaient effacés sans prévenir, ce qui poussait tous les mots anglais vers le début",
+    "[ESSAI] La voix est isolée du reste de la musique avant l'analyse, puis chaque mot est posé sur le vrai début de la note chantée",
+    "[ESSAI] En Coréen + Anglais, l'IA se base sur la langue qui a reconnu le plus de tes mots au lieu de tout mélanger"
   ],
   "history": [
+    {
+      "v": "4.4.9",
+      "notes": [
+        "[ESSAI] Paroles : l'IA reçoit maintenant tes paroles en entier. Avant, le coréen et les accents étaient effacés sans prévenir, ce qui poussait tous les mots anglais vers le début",
+        "[ESSAI] La voix est isolée du reste de la musique avant l'analyse, puis chaque mot est posé sur le vrai début de la note chantée",
+        "[ESSAI] En Coréen + Anglais, l'IA se base sur la langue qui a reconnu le plus de tes mots au lieu de tout mélanger"
+      ]
+    },
     {
       "v": "4.4.8",
       "notes": [
