@@ -335,31 +335,30 @@
         return lines;
     }
 
-    // Empreinte rythmique d'un son mono (8 kHz) : montée d'énergie dans 4 bandes, toutes les 10 ms
+    // Empreinte d'un son mono (8 kHz) : énergie dans 16 bandes (espacées comme les notes), toutes les 10 ms,
+    // comparée à sa moyenne de la dernière seconde (insensible au volume et à l'égalisation)
+    var PB = 16, PLO = 100, PHI = 3800;
     function rhythmPrint(mono, sr) {
-        var N = 256, hop = Math.round(sr / 100), fft = makeFFT(N), w = hann(N), re = new Float64Array(N), im = new Float64Array(N);
-        var edges = [60, 250, 800, 2000, 3900], nb = 4, nf = Math.max(0, Math.floor((mono.length - N) / hop) + 1);
-        var out = [], prev = null, b, f, i, k;
-        for (b = 0; b < nb; b++) out.push(new Float64Array(nf));
+        var N = 512, hop = Math.round(sr / 100), fft = makeFFT(N), w = hann(N), re = new Float64Array(N), im = new Float64Array(N);
+        var nf = Math.max(0, Math.floor((mono.length - N) / hop) + 1), out = [], b, f, i, k, edges = [];
+        for (b = 0; b <= PB; b++) edges.push(PLO * Math.pow(PHI / PLO, b / PB));
+        for (b = 0; b < PB; b++) out.push(new Float64Array(nf));
         for (f = 0; f < nf; f++) {
             for (i = 0; i < N; i++) { re[i] = mono[f * hop + i] * w[i]; im[i] = 0; }
             fft(re, im);
-            var e = [];
-            for (b = 0; b < nb; b++) {
-                var lo = Math.max(1, Math.floor(edges[b] * N / sr)), hi = Math.min(N / 2, Math.floor(edges[b + 1] * N / sr)), sum = 0;
+            for (b = 0; b < PB; b++) {
+                var lo = Math.max(1, Math.floor(edges[b] * N / sr)), hi = Math.max(lo + 1, Math.min(N / 2, Math.ceil(edges[b + 1] * N / sr))), sum = 0;
                 for (k = lo; k < hi; k++) sum += re[k] * re[k] + im[k] * im[k];
-                e.push(Math.log(1 + sum / 1e4));
+                out[b][f] = Math.log(1 + sum / (hi - lo) / 1e3);
             }
-            if (prev) for (b = 0; b < nb; b++) out[b][f] = Math.max(0, e[b] - prev[b]);
-            prev = e;
         }
-        for (b = 0; b < nb; b++) {
-            var a = out[b], mu = 0, sd = 0;
-            for (f = 0; f < nf; f++) mu += a[f];
-            mu /= Math.max(1, nf);
-            for (f = 0; f < nf; f++) { a[f] -= mu; sd += a[f] * a[f]; }
+        for (b = 0; b < PB; b++) {
+            var a = out[b], c = new Float64Array(nf + 1), sd = 0;
+            for (f = 0; f < nf; f++) c[f + 1] = c[f] + a[f];
+            var tmp = new Float64Array(nf);
+            for (f = 0; f < nf; f++) { var l = Math.max(0, f - 50), h = Math.min(nf, f + 51); tmp[f] = a[f] - (c[h] - c[l]) / (h - l); sd += tmp[f] * tmp[f]; }
             sd = Math.sqrt(sd / Math.max(1, nf)) || 1;
-            for (f = 0; f < nf; f++) a[f] /= sd;
+            for (f = 0; f < nf; f++) a[f] = tmp[f] / sd;
         }
         return out;
     }
@@ -367,7 +366,7 @@
     // Où se trouve l'extrait dans le morceau complet, et à quelle vitesse ?  orig = off + speed * tExtrait
     function findClip(clipP, fullP, onProgress) {
         var nb = clipP.length, Lc = clipP[0].length, Lf = fullP[0].length, b, i;
-        if (Lc < 300 || Lf < Lc * 0.6) return null;
+        if (Lc < 150 || Lf < Lc * 0.6) return null;
         var maxL = Math.ceil(Lc * 1.5) + 2, N = 1;
         while (N < Lf + maxL) N <<= 1;
         var fft = makeFFT(N), FR = [], FI = [];
@@ -377,8 +376,12 @@
         }
         function tryS(sp) {
             var L = Math.floor((Lc - 1) * sp), accR = new Float64Array(N), accI = new Float64Array(N), nrm = 0, k;
+            var sh = Math.round(Math.log(sp) / Math.log(Math.pow(PHI / PLO, 1 / PB))), nU = 0;
             for (b = 0; b < nb; b++) {
-                var r = new Float64Array(N), m = new Float64Array(N), c = clipP[b];
+                var bb = b + sh;
+                if (bb < 0 || bb >= nb) continue;
+                nU++;
+                var r = new Float64Array(N), m = new Float64Array(N), c = clipP[bb];
                 for (i = 0; i < L; i++) { var x = i / sp, x0 = Math.floor(x), fr = x - x0; var v = c[x0] * (1 - fr) + (x0 + 1 < Lc ? c[x0 + 1] : 0) * fr; r[i] = v; nrm += v * v; }
                 fft(r, m);
                 // corrélation = conj(clip) x full
