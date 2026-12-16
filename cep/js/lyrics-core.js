@@ -429,6 +429,72 @@
         return out;
     }
 
+    // ---------- calage précis par modèle d'alignement (MMS) ----------
+    var MMS_VOC = { "'": 28, a: 4, b: 20, c: 23, d: 16, e: 6, f: 27, g: 17, h: 18, i: 5, j: 25, k: 14, l: 15, m: 13, n: 7, o: 8, p: 21, q: 29, r: 12, s: 11, t: 10, u: 9, v: 24, w: 22, x: 30, y: 19, z: 26 };
+    var HG_I = ["g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h"];
+    var HG_V = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i"];
+    var HG_F = ["", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l", "p", "l", "m", "p", "p", "t", "t", "ng", "t", "t", "k", "t", "p", "t"];
+    // mot -> lettres latines prononçables (le coréen est converti en sons : 뜨겁게 -> tteugeopge)
+    function romanize(w) {
+        var s = String(w).toLowerCase(), out = "", i;
+        try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC"); } catch (e) {}
+        for (i = 0; i < s.length; i++) {
+            var c = s.charCodeAt(i);
+            if (c >= 0xAC00 && c <= 0xD7A3) { var x = c - 0xAC00; out += HG_I[Math.floor(x / 588)] + HG_V[Math.floor((x % 588) / 28)] + HG_F[x % 28]; }
+            else out += s.charAt(i);
+        }
+        out = out.replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/ß/g, "ss").replace(/ç/g, "c");
+        return out.replace(/[^a-z']/g, "");
+    }
+
+    // Alignement forcé CTC : logits [T x V] (une ligne toutes les 20 ms) + mots -> début/fin de chaque mot (en trames)
+    function ctcAlign(logits, T, V, words) {
+        var toks = [], wid = [], i, t, s;
+        for (i = 0; i < words.length; i++) {
+            var r = romanize(words[i]);
+            for (var k = 0; k < r.length; k++) if (MMS_VOC[r.charAt(k)] !== undefined) { toks.push(MMS_VOC[r.charAt(k)]); wid.push(i); }
+        }
+        var res = [];
+        for (i = 0; i < words.length; i++) res.push(null);
+        if (!toks.length || T < 2) return res;
+        var S = 2 * toks.length + 1, NEG = -1e30;
+        if (toks.length > T) return res;
+        var lp = new Float32Array(T * V);
+        for (t = 0; t < T; t++) {
+            var mx = -1e30, sum = 0, v;
+            for (v = 0; v < V; v++) if (logits[t * V + v] > mx) mx = logits[t * V + v];
+            for (v = 0; v < V; v++) sum += Math.exp(logits[t * V + v] - mx);
+            var l = mx + Math.log(sum);
+            for (v = 0; v < V; v++) lp[t * V + v] = logits[t * V + v] - l;
+        }
+        var ext = new Int32Array(S);
+        for (s = 0; s < S; s++) ext[s] = (s % 2 === 0) ? 0 : toks[(s - 1) / 2];
+        var prev = new Float64Array(S), cur = new Float64Array(S), bp = new Uint8Array(T * S);
+        for (s = 0; s < S; s++) prev[s] = NEG;
+        prev[0] = lp[ext[0]]; prev[1] = lp[ext[1]];
+        for (t = 1; t < T; t++) {
+            for (s = 0; s < S; s++) {
+                var best = prev[s], b = 0;
+                if (s > 0 && prev[s - 1] > best) { best = prev[s - 1]; b = 1; }
+                if (s > 1 && ext[s] !== 0 && ext[s] !== ext[s - 2] && prev[s - 2] > best) { best = prev[s - 2]; b = 2; }
+                cur[s] = best <= NEG ? NEG : best + lp[t * V + ext[s]];
+                bp[t * S + s] = b;
+            }
+            var tmp = prev; prev = cur; cur = tmp;
+        }
+        s = prev[S - 1] >= prev[S - 2] ? S - 1 : S - 2;
+        if (prev[s] <= NEG) return res;
+        var path = new Int32Array(T);
+        for (t = T - 1; t >= 0; t--) { path[t] = s; if (t > 0) s -= bp[t * S + s]; }
+        for (t = 0; t < T; t++) {
+            if (path[t] % 2 === 1) {
+                var w = wid[(path[t] - 1) / 2];
+                if (!res[w]) res[w] = { s: t, e: t + 1 }; else res[w].e = t + 1;
+            }
+        }
+        return res;
+    }
+
     // ---------- calage ----------
     // 1) tes paroles <-> mots entendus (ordre respecté) ; 2) mots non entendus placés selon leurs syllabes ;
     // 3) chaque mot posé sur une vraie attaque de la voix, tous ensemble (programmation dynamique).
@@ -527,6 +593,7 @@
     G.LyricsCore = {
         trim: trim, promptFromLyrics: promptFromLyrics, readWhisperWords: readWhisperWords, mergeWords: mergeWords,
         isolateVoice: isolateVoice, wavBytes: wavBytes, voiceOnsets: voiceOnsets, alignWords: alignWords, syllables: syllables,
-        parseLRC: parseLRC, rhythmPrint: rhythmPrint, findClip: findClip, lrcWords: lrcWords
+        parseLRC: parseLRC, rhythmPrint: rhythmPrint, findClip: findClip, lrcWords: lrcWords,
+        romanize: romanize, ctcAlign: ctcAlign
     };
 })(window);
