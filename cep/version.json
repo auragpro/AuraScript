@@ -1,5 +1,5 @@
 {
-  "version": "4.6.0",
+  "version": "4.6.1",
   "beta": [
     "AURA-NYCP-RQ2E-52SK"
   ],
@@ -12,11 +12,17 @@
     "CSXS/manifest.xml"
   ],
   "notes": [
-    "[ESSAI] Calage précis des paroles : un vrai modèle d'alignement écoute chaque syllabe et pose chaque mot à son début exact (téléchargé une seule fois, environ 310 Mo)",
-    "[ESSAI] Ça marche avec « Détecter les paroles » dès que tes paroles sont collées, et avec « Caler avec les paroles officielles »",
-    "[ESSAI] Le coréen est converti en sons pour être calé lui aussi"
+    "[ESSAI] Onglet PRESETS : nouveau bouton « Enregistrer les effets du calque sélectionné ». Sélectionne un calque, clique, donne un nom : ses effets (réglages, images clés, expressions) sont gardés dans l'extension, sans fichier .ffx",
+    "[ESSAI] Tes presets enregistrés apparaissent dans la catégorie « Mes presets AuraScript » : clique dessus pour les appliquer sur les calques sélectionnés (ou sur un nouveau calque d'effet si rien n'est sélectionné)"
   ],
   "history": [
+    {
+      "v": "4.6.1",
+      "notes": [
+        "[ESSAI] Onglet PRESETS : nouveau bouton « Enregistrer les effets du calque sélectionné ». Sélectionne un calque, clique, donne un nom : ses effets (réglages, images clés, expressions) sont gardés dans l'extension, sans fichier .ffx",
+        "[ESSAI] Tes presets enregistrés apparaissent dans la catégorie « Mes presets AuraScript » : clique dessus pour les appliquer sur les calques sélectionnés (ou sur un nouveau calque d'effet si rien n'est sélectionné)"
+      ]
+    },
     {
       "v": "4.6.0",
       "notes": [
