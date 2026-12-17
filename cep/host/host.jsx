@@ -1294,6 +1294,130 @@
         return ok("", f ? f.fsName : "");
     };
 
+    // ---- Presets enregistres dans l'extension (effets du calque, sans fichier .ffx) ----
+    function capProp(p, t0) {
+        var o = { m: p.matchName };
+        if (p.propertyType === PropertyType.PROPERTY) {
+            var vt = p.propertyValueType;
+            if (vt === PropertyValueType.NO_VALUE || vt === PropertyValueType.CUSTOM_VALUE || vt === PropertyValueType.SHAPE || vt === PropertyValueType.TEXT_DOCUMENT || vt === PropertyValueType.MARKER || vt === PropertyValueType.LAYER_INDEX || vt === PropertyValueType.MASK_INDEX) return null;
+            try { if (!p.canSetValue && !p.canSetExpression) return null; } catch (e0) {}
+            if (p.numKeys > 0) {
+                o.k = [];
+                for (var k = 1; k <= p.numKeys; k++) {
+                    var key = { t: p.keyTime(k) - t0, v: p.keyValue(k) };
+                    try {
+                        key.ii = p.keyInInterpolationType(k); key.oi = p.keyOutInterpolationType(k);
+                        var ie = p.keyInTemporalEase(k), oe = p.keyOutTemporalEase(k), a = [], b = [], j;
+                        for (j = 0; j < ie.length; j++) a.push([ie[j].speed, ie[j].influence]);
+                        for (j = 0; j < oe.length; j++) b.push([oe[j].speed, oe[j].influence]);
+                        key.ie = a; key.oe = b;
+                    } catch (e1) {}
+                    o.k.push(key);
+                }
+            } else {
+                try { o.v = p.value; } catch (e2) { return null; }
+            }
+            try { if (p.expression && p.expressionEnabled) o.x = p.expression; } catch (e3) {}
+            return o;
+        }
+        o.c = [];
+        for (var i = 1; i <= p.numProperties; i++) {
+            var ch = capProp(p.property(i), t0);
+            o.c.push(ch);
+        }
+        return o;
+    }
+    function firstKeyTime(g, best) {
+        for (var i = 1; i <= g.numProperties; i++) {
+            var p = g.property(i);
+            if (p.propertyType === PropertyType.PROPERTY) { try { if (p.numKeys > 0 && p.keyTime(1) < best) best = p.keyTime(1); } catch (e) {} }
+            else best = firstKeyTime(p, best);
+        }
+        return best;
+    }
+    API.fxCapture = function () {
+        try {
+            var comp = needComp(), sel = comp.selectedLayers;
+            if (!sel.length) return fail("S\u00e9lectionne d'abord le calque dont tu veux garder les effets.");
+            var lay = sel[0], fxg = lay.property("ADBE Effect Parade");
+            if (!fxg || !fxg.numProperties) return fail("Le calque \u00ab " + lay.name + " \u00bb n'a aucun effet \u00e0 enregistrer.");
+            var t0 = firstKeyTime(fxg, 1e9);
+            if (t0 > 1e8) t0 = 0;
+            var effects = [];
+            for (var i = 1; i <= fxg.numProperties; i++) {
+                var e = fxg.property(i), c = capProp(e, t0);
+                effects.push({ m: e.matchName, n: e.name, on: e.enabled, c: c ? c.c : [] });
+            }
+            return ok("", { name: lay.name, effects: effects });
+        } catch (e) { return fail("Erreur : " + e.message); }
+    };
+    function putProp(p, o, t) {
+        if (!o || !p) return;
+        if (o.c) {
+            for (var i = 0; i < o.c.length && i < p.numProperties; i++) {
+                var ch = p.property(i + 1);
+                if (o.c[i] && ch && ch.matchName === o.c[i].m) putProp(ch, o.c[i], t);
+            }
+            return;
+        }
+        try {
+            if (o.k && o.k.length) {
+                while (p.numKeys > 0) p.removeKey(1);
+                for (var k = 0; k < o.k.length; k++) p.setValueAtTime(t + o.k[k].t, o.k[k].v);
+                for (k = 0; k < o.k.length; k++) {
+                    var K = o.k[k], idx = k + 1;
+                    try {
+                        if (K.ie && K.oe) {
+                            var a = [], b = [], j;
+                            for (j = 0; j < K.ie.length; j++) a.push(new KeyframeEase(K.ie[j][0], Math.max(0.1, Math.min(100, K.ie[j][1]))));
+                            for (j = 0; j < K.oe.length; j++) b.push(new KeyframeEase(K.oe[j][0], Math.max(0.1, Math.min(100, K.oe[j][1]))));
+                            p.setTemporalEaseAtKey(idx, a, b);
+                        }
+                        if (K.ii && K.oi) p.setInterpolationTypeAtKey(idx, K.ii, K.oi);
+                    } catch (e1) {}
+                }
+            } else if (o.v !== undefined) p.setValue(o.v);
+        } catch (e2) {}
+        try { if (o.x) p.expression = o.x; } catch (e3) {}
+    }
+    API.fxApplyData = function (dataJson, nameJson) {
+        try {
+            var comp = needComp(), d = arg(dataJson), name = String(arg(nameJson) || "Preset");
+            if (!d || !(d.effects instanceof Array)) return fail("Preset vide.");
+            var sel = comp.selectedLayers, targets = [], i, t = comp.time;
+            for (i = 0; i < sel.length; i++) targets.push(sel[i]);
+            return undoable("Preset : " + name, function () {
+                var made = false;
+                if (!targets.length) {
+                    deselectAll(comp);
+                    var lay = newLayerByCommand(comp, ["Adjustment Layer", "Calque d'effets", "Calque d\u2019effets"], 2279, isAdjustment);
+                    if (!lay) { lay = comp.layers.addSolid([1, 1, 1], name, comp.width, comp.height, comp.pixelAspect, comp.duration); lay.adjustmentLayer = true; }
+                    lay.startTime = 0; lay.inPoint = 0; lay.outPoint = comp.duration;
+                    try { lay.name = name; } catch (e0) {}
+                    targets.push(lay); made = true;
+                }
+                var miss = 0;
+                for (i = 0; i < targets.length; i++) {
+                    var fxg = targets[i].property("ADBE Effect Parade");
+                    for (var j = 0; j < d.effects.length; j++) {
+                        var E = d.effects[j], fx = null;
+                        try { fx = fxg.addProperty(E.m); } catch (e1) { fx = null; }
+                        if (!fx) { miss++; continue; }
+                        try { fx.name = E.n; } catch (e2) {}
+                        putProp(fx, { c: E.c }, t);
+                        try { fx.enabled = E.on !== false; } catch (e3) {}
+                    }
+                }
+                deselectAll(comp);
+                for (i = 0; i < targets.length; i++) targets[i].selected = true;
+                comp.time = t;
+                var msg = made ? "\u00ab " + name + " \u00bb mis sur un nouveau calque d'effet." : "\u00ab " + name + " \u00bb appliqu\u00e9 sur " + targets.length + " calque(s).";
+                if (miss) msg += " (" + miss + " effet(s) introuvable(s) dans ton After Effects : plugin manquant ?)";
+                return ok(msg);
+            });
+        } catch (e) { return fail("Erreur : " + e.message); }
+    };
+
     API.fxApply = function (pathJson) {
         try {
             var comp = needComp();
