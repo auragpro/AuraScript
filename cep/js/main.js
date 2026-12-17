@@ -1,7 +1,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "4.6.0";
+    var VERSION = "4.6.1";
     var cep = window.__adobe_cep__;
     var nodeRequire = (window.cep_node && window.cep_node.require) || (typeof require === "function" ? require : null);
     var fs = null, path = null, os = null, cp = null;
@@ -686,7 +686,7 @@
                 });
                 cats[c].sort(function (a, b) { return lib.items[a].name.localeCompare(lib.items[b].name); }).forEach(function (i) {
                     var it = lib.items[i];
-                    var b = document.createElement("button"); b.className = "btn fx-item" + (delMode && picked[it.path] ? " picked" : ""); b.title = it.name + "\n" + it.path;
+                    var b = document.createElement("button"); b.className = "btn fx-item" + (delMode && picked[it.path] ? " picked" : ""); b.title = it.name + "\n" + (it.data ? "Enregistré dans l'extension (" + it.data.effects.length + " effet(s))" : it.path);
                     var pos = q ? it.name.toLowerCase().indexOf(q) : -1;
                     var nm = document.createElement("span"); nm.className = "nm";
                     if (pos >= 0) {
@@ -703,7 +703,8 @@
                             return;
                         }
                         status("Application de « " + it.name + " »...");
-                        host("fxApply", J(it.path)).then(function (r) { showResult(r); });
+                        if (it.data) host("fxApplyData", J(it.data), J(it.name)).then(function (r) { showResult(r); });
+                        else host("fxApply", J(it.path)).then(function (r) { showResult(r); });
                     });
                     grid.appendChild(b);
                 });
@@ -738,7 +739,7 @@
             $("btnFxDelOk").onclick = function () {
                 var n = Object.keys(picked).length;
                 if (!n) return;
-                modal("Supprimer " + n + " preset(s) de la liste ?\n(les fichiers .ffx restent sur ton PC)").then(function (yes) {
+                modal("Supprimer " + n + " preset(s) de la liste ?\n(les fichiers .ffx restent sur ton PC ; les presets enregistrés dans l'extension sont supprimés pour de bon)").then(function (yes) {
                     if (!yes) return;
                     lib.items = lib.items.filter(function (x) { return !picked[x.path]; });
                     save(); setDelMode(false); status(n + " preset(s) supprimé(s) de la liste.");
@@ -754,6 +755,21 @@
                     if (files.length) { save(); render(); status(added + " preset(s) ajouté(s)."); }
                 });
             };
+            $("btnFxSave").onclick = function () {
+                host("fxCapture").then(function (r) {
+                    if (!r.ok) { showResult(r); return; }
+                    var d = r.data;
+                    modal("Enregistrer les " + d.effects.length + " effet(s) de « " + d.name + " » comme preset.\n\nNom du preset :", { input: d.name }).then(function (v) {
+                        var nm = (v && v.text !== undefined ? String(v.text) : (typeof v === "string" ? v : "")).trim();
+                        if (!nm) return;
+                        var ex = lib.items.filter(function (x) { return x.data && x.name.toLowerCase() === nm.toLowerCase(); })[0];
+                        if (ex) { ex.data = { effects: d.effects }; }
+                        else lib.items.push({ name: nm, path: "aura:" + Date.now().toString(36), cat: "Mes presets AuraScript", data: { effects: d.effects } });
+                        save(); render();
+                        status("Preset « " + nm + " » enregistré dans l'extension (" + d.effects.length + " effet(s)). Clique dessus pour l'appliquer sur les calques sélectionnés.");
+                    });
+                });
+            };
             $("btnFxFolder").onclick = function () {
                 host("fxPickFolder").then(function (r) {
                     if (!r || !r.ok || !r.data) return;
@@ -762,7 +778,7 @@
             };
             $("btnFxRefresh").onclick = function () {
                 var n = 0;
-                lib.items = lib.items.filter(function (x) { return fs.existsSync(x.path); });
+                lib.items = lib.items.filter(function (x) { return x.data || fs.existsSync(x.path); });
                 lib.folders.forEach(function (d) { if (fs.existsSync(d)) n += addFolder(d, true); });
                 save(); render(); status("Liste mise à jour (" + n + " nouveau(x) preset(s)).");
             };
